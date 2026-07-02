@@ -20,10 +20,10 @@ namespace ErenStore.WebAPI.Controllers
         // 1. HERKESE AÇIK: Tüm Ürünleri Listele
         // GET: api/products
         [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] int? categoryId)
+        public async Task<IActionResult> GetAll([FromQuery] ProductFilterDto filter)
         {
-            var products = await _productService.GetAllProductsAsync(categoryId);
-            return Ok(products);
+            var result = await _productService.GetProductsAsync(filter);
+            return Ok(result);
         }
 
         // 2. HERKESE AÇIK: ID'ye Göre Ürün Detayı Getir

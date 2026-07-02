@@ -2,8 +2,10 @@ import { Component, inject, signal, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AdminService } from '../../../core/services/admin.service';
 import { OrderService } from '../../../core/services/order.service';
+import { CategoryService } from '../../../core/services/category.service';
 import { PendingSeller } from '../../../core/models/admin.model';
 import { Order, ORDER_STATUS_LABELS, ORDER_STATUS_CLASSES } from '../../../core/models/order.model';
+import { Category } from '../../../core/models/category.model';
 
 @Component({
   selector: 'app-admin-panel',
@@ -51,6 +53,64 @@ import { Order, ORDER_STATUS_LABELS, ORDER_STATUS_CLASSES } from '../../../core/
         }
         @if (sellerMessage()) {
           <p class="mt-3 text-xs text-gray-600">{{ sellerMessage() }}</p>
+        }
+      </section>
+
+      <!-- Categories -->
+      <section class="mb-12">
+        <h2 class="text-base font-medium text-gray-900 mb-4">Kategoriler</h2>
+
+        <form (ngSubmit)="addCategory()" class="flex gap-3 mb-4">
+          <input type="text" name="newCategoryName" [(ngModel)]="newCategoryName" placeholder="Yeni kategori adı"
+            class="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+          <button type="submit" [disabled]="!newCategoryName.trim() || categoryLoading()"
+            class="px-5 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-gray-700 transition-colors disabled:opacity-50">
+            Ekle
+          </button>
+        </form>
+
+        @if (categories().length === 0) {
+          <p class="text-sm text-gray-400 py-8 text-center border border-gray-100 rounded-xl">Henüz kategori yok.</p>
+        } @else {
+          <div class="border border-gray-100 rounded-xl overflow-hidden">
+            <table class="w-full text-sm">
+              <thead>
+                <tr class="border-b border-gray-100">
+                  <th class="text-left px-5 py-3 text-xs font-medium text-gray-400">Kategori</th>
+                  <th class="px-5 py-3"></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (cat of categories(); track cat.id) {
+                  <tr class="border-b border-gray-50 last:border-0 hover:bg-gray-50 transition-colors">
+                    <td class="px-5 py-3">
+                      @if (editingCategoryId() === cat.id) {
+                        <input type="text" name="editCategoryName-{{ cat.id }}" [(ngModel)]="editCategoryName"
+                          class="w-full max-w-xs px-3 py-1.5 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                      } @else {
+                        <span class="font-medium text-gray-900">{{ cat.name }}</span>
+                      }
+                    </td>
+                    <td class="px-5 py-3 text-right">
+                      <div class="flex items-center justify-end gap-3">
+                        @if (editingCategoryId() === cat.id) {
+                          <button (click)="saveCategory(cat.id)" [disabled]="!editCategoryName.trim() || categoryLoading()"
+                            class="text-xs px-3 py-1.5 bg-gray-900 text-white rounded-lg hover:bg-gray-700 transition-colors disabled:opacity-50">Kaydet</button>
+                          <button (click)="cancelCategoryEdit()" class="text-xs text-gray-500 hover:text-gray-900 transition-colors">İptal</button>
+                        } @else {
+                          <button (click)="startCategoryEdit(cat)" class="text-xs text-gray-500 hover:text-gray-900 transition-colors">Düzenle</button>
+                          <button (click)="deleteCategory(cat.id)" class="text-xs text-gray-400 hover:text-red-500 transition-colors">Sil</button>
+                        }
+                      </div>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+        @if (categoryMessage()) {
+          <p class="mt-3 text-xs text-gray-600">{{ categoryMessage() }}</p>
         }
       </section>
 
@@ -113,6 +173,13 @@ export class AdminPanelComponent implements OnInit {
   sellerMessage = signal('');
   selectedStatuses: Record<number, number> = {};
 
+  categories = signal<Category[]>([]);
+  categoryLoading = signal(false);
+  categoryMessage = signal('');
+  editingCategoryId = signal<number | null>(null);
+  newCategoryName = '';
+  editCategoryName = '';
+
   readonly statusOptions = [
     { value: 1, label: 'Yeni' },
     { value: 2, label: 'İşleniyor' },
@@ -123,11 +190,13 @@ export class AdminPanelComponent implements OnInit {
 
   private adminService = inject(AdminService);
   private orderService = inject(OrderService);
+  private categoryService = inject(CategoryService);
 
   ngOnInit(): void {
     this.adminService.getPendingSellers().subscribe({
       next: (data) => this.pendingSellers.set(data),
     });
+    this.loadCategories();
     this.orderService.getAllOrders().subscribe({
       next: (data) => {
         this.orders.set(data);
@@ -146,6 +215,73 @@ export class AdminPanelComponent implements OnInit {
         setTimeout(() => this.sellerMessage.set(''), 3000);
       },
     });
+  }
+
+  loadCategories(): void {
+    this.categoryService.getAll().subscribe({
+      next: (data) => this.categories.set(data),
+    });
+  }
+
+  addCategory(): void {
+    const name = this.newCategoryName.trim();
+    if (!name) return;
+    this.categoryLoading.set(true);
+    this.categoryService.create(name).subscribe({
+      next: () => {
+        this.newCategoryName = '';
+        this.categoryLoading.set(false);
+        this.showCategoryMessage('Kategori eklendi.');
+        this.loadCategories();
+      },
+      error: (err) => {
+        this.categoryLoading.set(false);
+        this.showCategoryMessage(err.error?.message ?? 'Kategori eklenemedi.');
+      },
+    });
+  }
+
+  startCategoryEdit(cat: Category): void {
+    this.editingCategoryId.set(cat.id);
+    this.editCategoryName = cat.name;
+  }
+
+  cancelCategoryEdit(): void {
+    this.editingCategoryId.set(null);
+    this.editCategoryName = '';
+  }
+
+  saveCategory(id: number): void {
+    const name = this.editCategoryName.trim();
+    if (!name) return;
+    this.categoryLoading.set(true);
+    this.categoryService.update(id, name).subscribe({
+      next: (res) => {
+        this.categoryLoading.set(false);
+        this.cancelCategoryEdit();
+        this.showCategoryMessage(res.message ?? 'Kategori güncellendi.');
+        this.loadCategories();
+      },
+      error: (err) => {
+        this.categoryLoading.set(false);
+        this.showCategoryMessage(err.error?.message ?? 'Kategori güncellenemedi.');
+      },
+    });
+  }
+
+  deleteCategory(id: number): void {
+    this.categoryService.delete(id).subscribe({
+      next: (res) => {
+        this.categories.update(cats => cats.filter(c => c.id !== id));
+        this.showCategoryMessage(res.message ?? 'Kategori silindi.');
+      },
+      error: (err) => this.showCategoryMessage(err.error?.message ?? 'Kategori silinemedi.'),
+    });
+  }
+
+  private showCategoryMessage(msg: string): void {
+    this.categoryMessage.set(msg);
+    setTimeout(() => this.categoryMessage.set(''), 3000);
   }
 
   updateStatus(orderId: number, status: number): void {

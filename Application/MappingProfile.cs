@@ -8,6 +8,8 @@ public class MappingProfile : Profile
 {
     public MappingProfile()
     {
+        CreateMap<Address, AddressDto>();
+        CreateMap<CreateAddressDto, Address>();
         
         CreateMap<Category, CategoryDto>();
         CreateMap<CreateCategoryDto, Category>();

@@ -4,7 +4,7 @@ namespace Application.Interfaces;
 
 public interface IProductService
 {
-    Task<IEnumerable<ProductDto>> GetAllProductsAsync(int? categoryId = null);
+    Task<PagedResult<ProductDto>> GetProductsAsync(ProductFilterDto filter);
     Task<ProductDto?> GetProductByIdAsync(int id);
     Task<ProductDto> CreateProductAsync(int userId, CreateProductDto createProductDto);
     Task<bool> UpdateProductAsync(int userId, UpdateProductDto updateProductDto);

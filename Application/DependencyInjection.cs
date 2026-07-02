@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddScoped<IOrderService, OrderManager>();
         services.AddScoped<ICartService, CartManager>();
         services.AddScoped<ICategoryService, CategoryManager>();
+        services.AddScoped<IAddressService, AddressManager>();
         return services;
     }
 }

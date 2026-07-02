@@ -20,10 +20,19 @@ public class ProductManager : IProductService
         _categoryRepository = categoryRepository;
     }
 
-    public async Task<IEnumerable<ProductDto>> GetAllProductsAsync(int? categoryId = null)
+    public async Task<PagedResult<ProductDto>> GetProductsAsync(ProductFilterDto filter)
     {
-        var products = await _productRepository.GetAllAsync(null, "Category");
-        return _mapper.Map<IEnumerable<ProductDto>>(products);
+        var (items, totalCount) = await _productRepository.GetFilteredAsync(
+            filter.SearchTerm, filter.CategoryId, filter.MinPrice, filter.MaxPrice,
+            filter.SortBy, filter.PageNumber, filter.PageSize);
+
+        return new PagedResult<ProductDto>
+        {
+            Items = _mapper.Map<List<ProductDto>>(items),
+            TotalCount = totalCount,
+            PageNumber = filter.PageNumber,
+            PageSize = filter.PageSize
+        };
     }
 
     public async Task<ProductDto?> GetProductByIdAsync(int id)

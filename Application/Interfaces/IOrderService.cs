@@ -5,7 +5,7 @@ namespace Application.Interfaces;
 
 public interface IOrderService
 {
-    Task<bool> CreateOrderAsync(int customerId);
+    Task<bool> CheckoutAsync(int customerId, CheckoutDto dto);
     Task<IEnumerable<OrderDto>> GetOrdersByCustomerIdAsync(int customerId);
 
     Task<IEnumerable<OrderDto>> GetAllOrdersAsync();

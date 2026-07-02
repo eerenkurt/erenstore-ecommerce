@@ -19,7 +19,7 @@ namespace WebAPI.Controllers
 
         [HttpPost]
         [Authorize(Roles = "Customer")]
-        public async Task<IActionResult> CreateOrder()
+        public async Task<IActionResult> CreateOrder([FromBody] CheckoutDto dto)
         {
             var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
             if (userIdClaim == null)
@@ -29,7 +29,7 @@ namespace WebAPI.Controllers
 
             int customerId = int.Parse(userIdClaim.Value);
 
-            var result = await _orderService.CreateOrderAsync(customerId);
+            var result = await _orderService.CheckoutAsync(customerId, dto);
 
             if (!result)
             {

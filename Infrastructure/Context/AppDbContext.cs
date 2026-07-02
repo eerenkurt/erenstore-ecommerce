@@ -16,7 +16,8 @@ public class AppDbContext : DbContext
     public DbSet<Product> Products { get; set; }
     public DbSet<CartItem> CartItems { get; set; }   
     public DbSet<Category> Categories { get; set; }   
-
+    public DbSet<Address> Addresses { get; set; }   
+    
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -77,6 +78,13 @@ public class AppDbContext : DbContext
             entity.HasIndex(ci => new { ci.CustomerId, ci.ProductId })
                 .IsUnique()
                 .HasFilter("\"IsDeleted\" = false");
+        });
+        modelBuilder.Entity<Address>(entity =>
+        {
+            entity.HasOne(a => a.Customer)
+                .WithMany()
+                .HasForeignKey(a => a.CustomerId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

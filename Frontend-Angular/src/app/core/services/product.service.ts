@@ -1,15 +1,21 @@
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../config/api.config';
-import { Product, CreateProductRequest, UpdateProductRequest } from '../models/product.model';
+import { Product, CreateProductRequest, UpdateProductRequest, PagedResult, ProductFilter } from '../models/product.model';
 
 @Injectable({ providedIn: 'root' })
 export class ProductService {
   constructor(private http: HttpClient) {}
 
-  getAll(): Observable<Product[]> {
-    return this.http.get<Product[]>(`${API_BASE_URL}/products`);
+  getAll(filter: ProductFilter = {}): Observable<PagedResult<Product>> {
+    let params = new HttpParams();
+    Object.entries(filter).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        params = params.set(key, value);
+      }
+    });
+    return this.http.get<PagedResult<Product>>(`${API_BASE_URL}/products`, { params });
   }
 
   getById(id: number): Observable<Product> {

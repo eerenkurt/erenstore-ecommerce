@@ -27,6 +27,9 @@ import { ProductPlaceholderComponent } from '../../../shared/components/product-
           </div>
           <div class="py-4 flex flex-col gap-6">
             <div>
+              @if (product()!.categoryName) {
+                <p class="text-xs text-gray-400 mb-1.5">{{ product()!.categoryName }}</p>
+              }
               <h1 class="text-2xl font-semibold text-gray-900">{{ product()!.name }}</h1>
               @if (product()!.description) {
                 <p class="mt-3 text-sm text-gray-500 leading-relaxed">{{ product()!.description }}</p>
