@@ -15,6 +15,7 @@ public class AppDbContext : DbContext
     public DbSet<User> Users { get; set; }
     public DbSet<Product> Products { get; set; }
     public DbSet<CartItem> CartItems { get; set; }   
+    public DbSet<Category> Categories { get; set; }   
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -29,6 +30,10 @@ public class AppDbContext : DbContext
                 .HasForeignKey(p => p.SellerId)
                 // kullanıcı silinirse ürünleri de silinsin (Cascade Delete)
                 .OnDelete(DeleteBehavior.Cascade); 
+            entity.HasOne(p => p.Category)
+                .WithMany()
+                .HasForeignKey(p => p.CategoryId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<Order>(entity =>
         {

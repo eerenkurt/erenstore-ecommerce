@@ -14,6 +14,7 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
     public async Task<IEnumerable<Product>> GetBySellerIdAsync(int sellerId)
     {
         return await _context.Products
+            .Include(p => p.Category)
             .Where(p => p.SellerId == sellerId && !p.IsDeleted)
             .ToListAsync();
     }

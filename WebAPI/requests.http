@@ -1,0 +1,91 @@
+### Admin kayıt
+POST http://localhost:5111/api/auth/register
+Content-Type: application/json
+
+{
+  "firstName": "Admin",
+  "lastName": "User",
+  "email": "admin@test.com",
+  "password": "Test123!",
+  "userType": 1
+}
+
+### Admin giriş (token otomatik kaydedilir)
+POST http://localhost:5111/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@test.com",
+  "password": "Test123!"
+}
+
+> {%
+    client.global.set("adminToken", response.body.token);
+%}
+
+### Kategori oluştur (Admin)
+POST http://localhost:5111/api/categories
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "name": "Elektronik"
+}
+
+### Seller kayıt
+POST http://localhost:5111/api/auth/register
+Content-Type: application/json
+
+{
+  "firstName": "Ali",
+  "lastName": "Satici",
+  "email": "seller@test.com",
+  "password": "Test123!",
+  "userType": 2,
+  "storeName": "Ali Magaza"
+}
+
+### Seller giriş (token otomatik kaydedilir)
+POST http://localhost:5111/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "seller@test.com",
+  "password": "Test123!"
+}
+
+> {%
+    client.global.set("sellerToken", response.body.token);
+%}
+
+### Bekleyen satıcıları listele (Admin)
+GET http://localhost:5111/api/admin/pending-sellers
+Authorization: Bearer {{adminToken}}
+
+### Satıcıyı onayla (Admin) - userId'yi bir üstteki yanıttan bakıp yaz
+PUT http://localhost:5111/api/admin/approve-seller
+Content-Type: application/json
+Authorization: Bearer {{adminToken}}
+
+{
+  "userId": 12,
+  "isApproved": true
+}
+
+### Ürün oluştur (Seller) - categoryId'yi kategori oluşturma yanıtından bakıp yaz
+POST http://localhost:5111/api/products
+Content-Type: application/json
+Authorization: Bearer {{sellerToken}}
+
+{
+  "name": "Kablosuz Kulaklık",
+  "price": 499.90,
+  "stock": 20,
+  "categoryId": 1
+}
+
+### Tüm ürünleri listele
+GET http://localhost:5111/api/products
+
+### Kategoriye göre filtrele
+GET http://localhost:5111/api/products?categoryId=1

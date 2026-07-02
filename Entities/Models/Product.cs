@@ -12,4 +12,7 @@ public class Product : BaseModel
     public int SellerId { get; set; }
 
     public User Seller { get; set; } = null!;
+    
+    public int CategoryId { get; set; }
+    public Category Category { get; set; } = null!;
 }

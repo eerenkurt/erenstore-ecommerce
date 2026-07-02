@@ -10,23 +10,25 @@ public class ProductManager : IProductService
     private readonly IRepository<User> _userRepository;
     private readonly IProductRepository _productRepository;
     private readonly IMapper _mapper;
-
-    public ProductManager(IProductRepository productRepository, IMapper mapper, IRepository<User> userRepository)
+    private readonly IRepository<Category> _categoryRepository;
+    
+    public ProductManager(IProductRepository productRepository, IMapper mapper, IRepository<User> userRepository, IRepository<Category> categoryRepository)
     {
         _productRepository = productRepository;
         _mapper = mapper;
         _userRepository = userRepository;
+        _categoryRepository = categoryRepository;
     }
 
-    public async Task<IEnumerable<ProductDto>> GetAllProductsAsync()
+    public async Task<IEnumerable<ProductDto>> GetAllProductsAsync(int? categoryId = null)
     {
-        var products = await _productRepository.GetAllAsync();
+        var products = await _productRepository.GetAllAsync(null, "Category");
         return _mapper.Map<IEnumerable<ProductDto>>(products);
     }
 
     public async Task<ProductDto?> GetProductByIdAsync(int id)
     {
-        var product = await _productRepository.GetByIdAsync(id);
+        var product = await _productRepository.GetByIdAsync(id, "Category");
         return product is null ? null : _mapper.Map<ProductDto>(product);
     }
 
@@ -46,12 +48,17 @@ public class ProductManager : IProductService
         {
             throw new InvalidOperationException("Ürün ekleyebilmek için mağazanızın Admin tarafından onaylanması gerekmektedir.");
         }
+        
+        var category = await _categoryRepository.GetByIdAsync(createProductDto.CategoryId);
+        if (category == null)
+            throw new KeyNotFoundException($"Id'si {createProductDto.CategoryId} olan kategori bulunamadı.");
 
         var product = _mapper.Map<Product>(createProductDto);
         product.SellerId = userId;
         product.CreatedDate = DateTime.UtcNow;
         product.IsDeleted = false;
         product.IsActive = true;
+        product.Category = category;
 
         if (string.IsNullOrEmpty(product.Description))
         {
@@ -71,7 +78,11 @@ public class ProductManager : IProductService
 
         if (product.SellerId != userId)
             throw new UnauthorizedAccessException("Bu ürünü güncelleme yetkiniz bulunmamaktadır.");
-
+        
+        var category = await _categoryRepository.GetByIdAsync(updateProductDto.CategoryId);
+        if (category == null)
+            throw new KeyNotFoundException($"Id'si {updateProductDto.CategoryId} olan kategori bulunamadı.");
+        
         _mapper.Map(updateProductDto, product);
 
         await _productRepository.UpdateAsync(product);

@@ -8,7 +8,12 @@ public class MappingProfile : Profile
 {
     public MappingProfile()
     {
-        CreateMap<Product, ProductDto>().ReverseMap();
+        
+        CreateMap<Category, CategoryDto>();
+        CreateMap<CreateCategoryDto, Category>();
+        
+        CreateMap<Product, ProductDto>()
+            .ForMember(dest => dest.CategoryName, opt => opt.MapFrom(src => src.Category.Name));
 
         CreateMap<CreateProductDto, Product>();
 
@@ -27,5 +32,6 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.ProductName, opt => opt.MapFrom(src => src.Product.Name))
             .ForMember(dest => dest.UnitPrice, opt => opt.MapFrom(src => src.Product.Price))
             .ForMember(dest => dest.LineTotal, opt => opt.MapFrom(src => src.Product.Price * src.Quantity));
+        
     }
 }
