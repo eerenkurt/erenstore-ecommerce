@@ -37,24 +37,6 @@ import { AuthService } from '../../../core/services/auth.service';
             <input type="password" name="password" [(ngModel)]="password" required
               class="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors bg-white" />
           </div>
-          <div>
-            <label class="block text-xs font-medium text-gray-700 mb-1.5">Hesap Türü</label>
-            <div class="grid grid-cols-2 gap-2">
-              <button type="button" (click)="userType = 3"
-                [class]="userType === 3 ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 text-gray-600 hover:border-gray-400'"
-                class="py-2 text-sm border rounded-lg transition-colors">Müşteri</button>
-              <button type="button" (click)="userType = 2"
-                [class]="userType === 2 ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 text-gray-600 hover:border-gray-400'"
-                class="py-2 text-sm border rounded-lg transition-colors">Satıcı</button>
-            </div>
-          </div>
-          @if (userType === 2) {
-            <div>
-              <label class="block text-xs font-medium text-gray-700 mb-1.5">Mağaza Adı</label>
-              <input type="text" name="storeName" [(ngModel)]="storeName"
-                class="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors bg-white" />
-            </div>
-          }
           @if (error()) {
             <p class="text-xs text-red-600 bg-red-50 px-3 py-2 rounded-lg">{{ error() }}</p>
           }
@@ -70,6 +52,10 @@ import { AuthService } from '../../../core/services/auth.service';
           Hesabınız var mı?
           <a routerLink="/giris" class="text-gray-900 font-medium hover:underline ml-1">Giriş Yap</a>
         </p>
+        <p class="mt-2 text-center text-sm text-gray-500">
+          Satıcı mısınız?
+          <a routerLink="/satici-ol" class="text-gray-900 font-medium hover:underline ml-1">Satıcı Ol</a>
+        </p>
       </div>
     </div>
   `,
@@ -79,8 +65,6 @@ export class RegisterComponent {
   lastName = '';
   email = '';
   password = '';
-  storeName = '';
-  userType = 3;
   loading = signal(false);
   error = signal('');
   success = signal('');
@@ -92,15 +76,13 @@ export class RegisterComponent {
     this.loading.set(true);
     this.error.set('');
     this.success.set('');
-    const req: any = {
+    this.auth.register({
       firstName: this.firstName,
       lastName: this.lastName,
       email: this.email,
       password: this.password,
-      userType: this.userType,
-    };
-    if (this.userType === 2 && this.storeName) req.storeName = this.storeName;
-    this.auth.register(req).subscribe({
+      userType: 3,
+    }).subscribe({
       next: (res) => {
         this.success.set(res.message || 'Kayıt başarılı! Giriş yapabilirsiniz.');
         this.loading.set(false);

@@ -15,6 +15,7 @@ import { AuthService } from '../../../core/services/auth.service';
           @if (auth.isLoggedIn() && auth.currentRole() === 'Customer') {
             <a routerLink="/sepetim" routerLinkActive="text-gray-900" class="hover:text-gray-900 transition-colors">Sepetim</a>
             <a routerLink="/siparislerim" routerLinkActive="text-gray-900" class="hover:text-gray-900 transition-colors">Siparişlerim</a>
+            <a routerLink="/profilim" routerLinkActive="text-gray-900" class="hover:text-gray-900 transition-colors">Profilim</a>
           }
           @if (auth.isLoggedIn() && auth.currentRole() === 'Seller') {
             <a routerLink="/urunlerim" routerLinkActive="text-gray-900" class="hover:text-gray-900 transition-colors">Ürünlerim</a>
@@ -23,6 +24,7 @@ import { AuthService } from '../../../core/services/auth.service';
             <a routerLink="/admin" routerLinkActive="text-gray-900" class="hover:text-gray-900 transition-colors">Admin Panel</a>
           }
           @if (!auth.isLoggedIn()) {
+            <a routerLink="/satici-ol" routerLinkActive="text-gray-900" class="hover:text-gray-900 transition-colors">Satıcı mısın?</a>
             <a routerLink="/giris" routerLinkActive="text-gray-900" class="hover:text-gray-900 transition-colors">Giriş Yap</a>
             <a routerLink="/kayit" class="px-4 py-1.5 bg-gray-900 text-white text-sm rounded-md hover:bg-gray-700 transition-colors">Kayıt Ol</a>
           } @else {

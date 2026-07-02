@@ -1,7 +1,6 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { CartService } from '../../core/services/cart.service';
-import { OrderService } from '../../core/services/order.service';
 import { Cart, CartItem } from '../../core/models/cart.model';
 
 @Component({
@@ -54,12 +53,9 @@ import { Cart, CartItem } from '../../core/models/cart.model';
             <span class="text-sm text-gray-500">Toplam</span>
             <span class="text-xl font-semibold text-gray-900">{{ formatPrice(cart()!.totalAmount) }}</span>
           </div>
-          @if (errorMsg()) {
-            <p class="text-xs text-red-600 bg-red-50 px-3 py-2 rounded-lg mb-4">{{ errorMsg() }}</p>
-          }
-          <button (click)="placeOrder()" [disabled]="placingOrder()"
-            class="w-full py-3 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors disabled:opacity-50">
-            {{ placingOrder() ? 'Sipariş veriliyor...' : 'Sipariş Ver' }}
+          <button (click)="goToCheckout()"
+            class="w-full py-3 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors">
+            Sipariş Ver
           </button>
         </div>
       }
@@ -69,11 +65,8 @@ import { Cart, CartItem } from '../../core/models/cart.model';
 export class CartComponent implements OnInit {
   cart = signal<Cart | null>(null);
   loading = signal(true);
-  placingOrder = signal(false);
-  errorMsg = signal('');
 
   private cartService = inject(CartService);
-  private orderService = inject(OrderService);
   private router = inject(Router);
 
   ngOnInit(): void { this.loadCart(); }
@@ -95,16 +88,8 @@ export class CartComponent implements OnInit {
     this.cartService.removeItem(id).subscribe({ next: () => this.loadCart() });
   }
 
-  placeOrder(): void {
-    this.placingOrder.set(true);
-    this.errorMsg.set('');
-    this.orderService.placeOrder().subscribe({
-      next: () => this.router.navigate(['/siparislerim']),
-      error: (err) => {
-        this.errorMsg.set(err.error?.message ?? 'Sipariş verilemedi.');
-        this.placingOrder.set(false);
-      },
-    });
+  goToCheckout(): void {
+    this.router.navigate(['/odeme']);
   }
 
   formatPrice(price: number): string {

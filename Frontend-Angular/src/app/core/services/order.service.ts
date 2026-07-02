@@ -2,14 +2,14 @@ import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../config/api.config';
-import { Order } from '../models/order.model';
+import { Order, CheckoutRequest } from '../models/order.model';
 
 @Injectable({ providedIn: 'root' })
 export class OrderService {
   constructor(private http: HttpClient) {}
 
-  placeOrder(): Observable<{ message: string }> {
-    return this.http.post<{ message: string }>(`${API_BASE_URL}/orders`, {});
+  placeOrder(req: CheckoutRequest): Observable<{ message: string }> {
+    return this.http.post<{ message: string }>(`${API_BASE_URL}/orders`, req);
   }
 
   getMyOrders(): Observable<Order[]> {
