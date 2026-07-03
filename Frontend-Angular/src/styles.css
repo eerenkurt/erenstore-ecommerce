@@ -1,9 +1,90 @@
 @import "tailwindcss";
 
 @theme {
-  --font-family-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-logo: 'Space Grotesk', 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  /* Marka mavisi — derin, hafif kırık safir/lacivert skalası */
+  --color-brand-50: #f0f4fa;
+  --color-brand-100: #dde7f4;
+  --color-brand-200: #c2d4ec;
+  --color-brand-300: #98b6de;
+  --color-brand-400: #6892cc;
+  --color-brand-500: #4573bb;
+  --color-brand-600: #325aa8;
+  --color-brand-700: #2b4a8d;
+  --color-brand-800: #273e73;
+  --color-brand-900: #24365f;
+  --color-brand-950: #182440;
 }
 
 * {
   box-sizing: border-box;
+}
+
+/* Sayfa girişinde hafif yukarı süzülme */
+@keyframes fade-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-fade-rise {
+  animation: fade-rise 0.6s ease-out both;
+}
+
+/* Başlıktaki fosforlu kalem vurgusu — metin belirdikten sonra soldan sağa süzülür */
+@keyframes highlight-in {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.animate-highlight {
+  transform-origin: left;
+  animation: highlight-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.7s both;
+}
+
+/* Hero görsel döngüsü — yeni üstten iner, eski aşağı çıkar */
+@keyframes hero-slide-in {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes hero-slide-out {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+
+.animate-hero-in {
+  animation: hero-slide-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-hero-out {
+  animation: hero-slide-out 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-rise,
+  .animate-highlight,
+  .animate-hero-in,
+  .animate-hero-out {
+    animation: none;
+  }
 }

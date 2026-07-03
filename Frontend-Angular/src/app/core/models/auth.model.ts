@@ -21,5 +21,7 @@ export interface DecodedToken {
   nameid: string;
   email: string;
   role: string;
+  firstName?: string;
+  lastName?: string;
   exp: number;
 }

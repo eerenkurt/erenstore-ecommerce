@@ -47,10 +47,10 @@ export const ORDER_STATUS_LABELS: Record<number, string> = {
 };
 
 export const ORDER_STATUS_CLASSES: Record<number, string> = {
-  1: 'bg-gray-100 text-gray-700',
-  2: 'bg-blue-50 text-blue-700',
-  3: 'bg-amber-50 text-amber-700',
-  4: 'bg-green-50 text-green-700',
+  1: 'bg-slate-100 text-slate-700',
+  2: 'bg-brand-50 text-brand-700',
+  3: 'bg-brand-100 text-brand-800',
+  4: 'bg-slate-900 text-white',
   5: 'bg-red-50 text-red-600',
 };
 
@@ -61,7 +61,7 @@ export const PAYMENT_STATUS_LABELS: Record<number, string> = {
 };
 
 export const PAYMENT_STATUS_CLASSES: Record<number, string> = {
-  1: 'bg-amber-50 text-amber-700',
-  2: 'bg-green-50 text-green-700',
+  1: 'bg-slate-100 text-slate-600',
+  2: 'bg-brand-50 text-brand-800',
   3: 'bg-red-50 text-red-600',
 };

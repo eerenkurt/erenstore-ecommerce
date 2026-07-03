@@ -21,6 +21,11 @@ export class AuthService {
     if (!token) return null;
     return this.decodeToken(token)?.nameid ?? null;
   });
+  readonly currentUser = computed(() => {
+    const token = this.tokenSignal();
+    if (!token) return null;
+    return this.decodeToken(token);
+  });
 
   constructor(private http: HttpClient, private router: Router) {}
 
@@ -49,13 +54,17 @@ export class AuthService {
 
   private decodeToken(token: string): DecodedToken | null {
     try {
-      const payload = token.split('.')[1];
-      const decoded = JSON.parse(atob(payload));
+      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      // atob binary string döndürür; Türkçe karakterler için UTF-8 olarak çözmek gerekir
+      const bytes = Uint8Array.from(atob(payload), c => c.charCodeAt(0));
+      const decoded = JSON.parse(new TextDecoder().decode(bytes));
       // .NET JWT uses full claim URIs — normalize
       return {
         nameid: decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] ?? decoded.nameid ?? decoded.sub,
         email: decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ?? decoded.email,
         role: decoded['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ?? decoded.role,
+        firstName: decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname'] ?? decoded.given_name,
+        lastName: decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname'] ?? decoded.family_name,
         exp: decoded.exp,
       };
     } catch {

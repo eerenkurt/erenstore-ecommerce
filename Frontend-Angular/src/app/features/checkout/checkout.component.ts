@@ -1,73 +1,74 @@
 import { Component, inject, signal, OnInit } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { CartService } from '../../core/services/cart.service';
 import { OrderService } from '../../core/services/order.service';
 import { AddressService } from '../../core/services/address.service';
 import { Cart } from '../../core/models/cart.model';
 import { Address } from '../../core/models/address.model';
+import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 
 @Component({
   selector: 'app-checkout',
   standalone: true,
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, EmptyStateComponent],
   template: `
     <div class="max-w-2xl mx-auto px-6 py-12">
-      <h1 class="text-2xl font-semibold text-gray-900 mb-8">Ödeme</h1>
+      <h1 class="text-2xl font-semibold text-slate-900 mb-8">Ödeme</h1>
 
       @if (loading()) {
         <div class="space-y-4">
           @for (i of [1,2,3]; track i) {
-            <div class="animate-pulse h-20 bg-gray-50 rounded-xl"></div>
+            <div class="animate-pulse h-20 bg-slate-50 rounded-xl"></div>
           }
         </div>
       } @else if (!cart() || cart()!.items.length === 0) {
-        <div class="text-center py-24">
-          <p class="text-gray-400 text-sm">Sepetiniz boş.</p>
-          <a routerLink="/" class="mt-4 inline-block text-sm text-gray-900 font-medium hover:underline">Alışverişe Başla</a>
-        </div>
+        <app-empty-state icon="cart"
+          title="Sepetiniz boş"
+          subtitle="Ödeme yapabilmek için önce sepetinize ürün ekleyin."
+          ctaLabel="Alışverişe Başla" ctaLink="/urunler" />
       } @else {
         <!-- Sipariş özeti -->
-        <div class="mb-8 border border-gray-100 rounded-xl p-5">
-          <h2 class="text-sm font-medium text-gray-900 mb-3">Sipariş Özeti</h2>
+        <div class="mb-8 border border-slate-100 rounded-xl p-5">
+          <h2 class="text-sm font-medium text-slate-900 mb-3">Sipariş Özeti</h2>
           <div class="space-y-1.5 mb-3">
             @for (item of cart()!.items; track item.id) {
-              <div class="flex items-center justify-between text-xs text-gray-500">
-                <span>{{ item.productName }} <span class="text-gray-400">x{{ item.quantity }}</span></span>
+              <div class="flex items-center justify-between text-xs text-slate-500">
+                <span>{{ item.productName }} <span class="text-slate-400">x{{ item.quantity }}</span></span>
                 <span>{{ formatPrice(item.lineTotal) }}</span>
               </div>
             }
           </div>
-          <div class="border-t border-gray-100 pt-3 flex items-center justify-between">
-            <span class="text-sm text-gray-500">Toplam</span>
-            <span class="text-base font-semibold text-gray-900">{{ formatPrice(cart()!.totalAmount) }}</span>
+          <div class="border-t border-slate-100 pt-3 flex items-center justify-between">
+            <span class="text-sm text-slate-500">Toplam</span>
+            <span class="text-base font-semibold text-slate-900">{{ formatPrice(cart()!.totalAmount) }}</span>
           </div>
         </div>
 
         <form (ngSubmit)="submit()">
           <!-- Teslimat adresi -->
-          <div class="mb-8 border border-gray-100 rounded-xl p-5">
-            <h2 class="text-sm font-medium text-gray-900 mb-4">Teslimat Adresi</h2>
+          <div class="mb-8 border border-slate-100 rounded-xl p-5">
+            <h2 class="text-sm font-medium text-slate-900 mb-4">Teslimat Adresi</h2>
 
             @if (addresses().length > 0) {
               <div class="space-y-2 mb-4">
                 @for (addr of addresses(); track addr.id) {
                   <label class="flex items-start gap-3 p-3 border rounded-lg cursor-pointer transition-colors"
-                    [class]="selectedAddressId() === addr.id ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:bg-gray-50'">
+                    [class]="selectedAddressId() === addr.id ? 'border-brand-600 bg-brand-50/40' : 'border-slate-200 hover:bg-slate-50'">
                     <input type="radio" name="addressChoice" [checked]="selectedAddressId() === addr.id"
-                      (change)="selectAddress(addr.id)" class="mt-0.5 accent-gray-900" />
+                      (change)="selectAddress(addr.id)" class="mt-0.5 accent-brand-700" />
                     <div class="min-w-0">
-                      <p class="text-sm font-medium text-gray-900">{{ addr.title }}</p>
-                      <p class="text-xs text-gray-500 mt-0.5">{{ addr.recipientName }} · {{ addr.phoneNumber }}</p>
-                      <p class="text-xs text-gray-400 mt-0.5 truncate">{{ addr.addressLine }}, {{ addr.district }}/{{ addr.city }}</p>
+                      <p class="text-sm font-medium text-slate-900">{{ addr.title }}</p>
+                      <p class="text-xs text-slate-500 mt-0.5">{{ addr.recipientName }} · {{ addr.phoneNumber }}</p>
+                      <p class="text-xs text-slate-400 mt-0.5 truncate">{{ addr.addressLine }}, {{ addr.district }}/{{ addr.city }}</p>
                     </div>
                   </label>
                 }
                 <label class="flex items-center gap-3 p-3 border rounded-lg cursor-pointer transition-colors"
-                  [class]="selectedAddressId() === null ? 'border-gray-900 bg-gray-50' : 'border-gray-200 hover:bg-gray-50'">
+                  [class]="selectedAddressId() === null ? 'border-brand-600 bg-brand-50/40' : 'border-slate-200 hover:bg-slate-50'">
                   <input type="radio" name="addressChoice" [checked]="selectedAddressId() === null"
-                    (change)="selectAddress(null)" class="accent-gray-900" />
-                  <span class="text-sm text-gray-700">Yeni adres gir</span>
+                    (change)="selectAddress(null)" class="accent-brand-700" />
+                  <span class="text-sm text-slate-700">Yeni adres gir</span>
                 </label>
               </div>
             }
@@ -75,43 +76,43 @@ import { Address } from '../../core/models/address.model';
             @if (selectedAddressId() === null) {
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label class="block text-xs font-medium text-gray-700 mb-1.5">Alıcı Adı Soyadı</label>
+                  <label class="block text-xs font-medium text-slate-700 mb-1.5">Alıcı Adı Soyadı</label>
                   <input type="text" name="recipientName" [(ngModel)]="addressForm.recipientName" required
-                    class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                    class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-gray-700 mb-1.5">Telefon</label>
+                  <label class="block text-xs font-medium text-slate-700 mb-1.5">Telefon</label>
                   <input type="tel" name="phoneNumber" [(ngModel)]="addressForm.phoneNumber" required
-                    class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                    class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-gray-700 mb-1.5">İl</label>
+                  <label class="block text-xs font-medium text-slate-700 mb-1.5">İl</label>
                   <input type="text" name="city" [(ngModel)]="addressForm.city" required
-                    class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                    class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-gray-700 mb-1.5">İlçe</label>
+                  <label class="block text-xs font-medium text-slate-700 mb-1.5">İlçe</label>
                   <input type="text" name="district" [(ngModel)]="addressForm.district" required
-                    class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                    class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
                 </div>
                 <div class="sm:col-span-2">
-                  <label class="block text-xs font-medium text-gray-700 mb-1.5">Adres</label>
+                  <label class="block text-xs font-medium text-slate-700 mb-1.5">Adres</label>
                   <textarea name="addressLine" [(ngModel)]="addressForm.addressLine" rows="2" required
-                    class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors resize-none"></textarea>
+                    class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors resize-none"></textarea>
                 </div>
                 <div>
-                  <label class="block text-xs font-medium text-gray-700 mb-1.5">Posta Kodu (opsiyonel)</label>
+                  <label class="block text-xs font-medium text-slate-700 mb-1.5">Posta Kodu (opsiyonel)</label>
                   <input type="text" name="postalCode" [(ngModel)]="addressForm.postalCode"
-                    class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                    class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
                 </div>
                 <div class="sm:col-span-2 flex items-center gap-4">
-                  <label class="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
-                    <input type="checkbox" name="saveAddress" [(ngModel)]="addressForm.saveAddress" class="accent-gray-900" />
+                  <label class="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+                    <input type="checkbox" name="saveAddress" [(ngModel)]="addressForm.saveAddress" class="accent-brand-700" />
                     Bu adresi kaydet
                   </label>
                   @if (addressForm.saveAddress) {
                     <input type="text" name="addressTitle" [(ngModel)]="addressForm.addressTitle" placeholder="Adres başlığı (ör. Ev)"
-                      class="flex-1 px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                      class="flex-1 px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
                   }
                 </div>
               </div>
@@ -119,31 +120,31 @@ import { Address } from '../../core/models/address.model';
           </div>
 
           <!-- Ödeme -->
-          <div class="mb-6 border border-gray-100 rounded-xl p-5">
-            <h2 class="text-sm font-medium text-gray-900 mb-4">Kart Bilgileri</h2>
+          <div class="mb-6 border border-slate-100 rounded-xl p-5">
+            <h2 class="text-sm font-medium text-slate-900 mb-4">Kart Bilgileri</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="sm:col-span-2">
-                <label class="block text-xs font-medium text-gray-700 mb-1.5">Kart Üzerindeki İsim</label>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">Kart Üzerindeki İsim</label>
                 <input type="text" name="cardHolderName" [(ngModel)]="cardForm.cardHolderName" required
-                  class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
               </div>
               <div class="sm:col-span-2">
-                <label class="block text-xs font-medium text-gray-700 mb-1.5">Kart Numarası</label>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">Kart Numarası</label>
                 <input type="text" name="cardNumber" [(ngModel)]="cardForm.cardNumber" required
                   placeholder="0000 0000 0000 0000" inputmode="numeric" maxlength="19"
-                  class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
               </div>
               <div>
-                <label class="block text-xs font-medium text-gray-700 mb-1.5">Son Kullanma Tarihi</label>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">Son Kullanma Tarihi</label>
                 <input type="text" name="expiryDate" [(ngModel)]="cardForm.expiryDate" required
                   placeholder="MM/YY" maxlength="5"
-                  class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
               </div>
               <div>
-                <label class="block text-xs font-medium text-gray-700 mb-1.5">CVV</label>
+                <label class="block text-xs font-medium text-slate-700 mb-1.5">CVV</label>
                 <input type="text" name="cvv" [(ngModel)]="cardForm.cvv" required
                   placeholder="123" inputmode="numeric" maxlength="3"
-                  class="w-full px-3 py-2 text-sm border border-gray-200 rounded-lg outline-none focus:border-gray-400 transition-colors" />
+                  class="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg outline-none focus:border-brand-600 transition-colors" />
               </div>
             </div>
           </div>
@@ -153,7 +154,7 @@ import { Address } from '../../core/models/address.model';
           }
 
           <button type="submit" [disabled]="submitting()"
-            class="w-full py-3 bg-gray-900 text-white text-sm font-medium rounded-xl hover:bg-gray-700 transition-colors disabled:opacity-50">
+            class="w-full py-3 bg-brand-700 text-white text-sm font-medium rounded-xl hover:bg-brand-800 transition-colors disabled:opacity-50">
             {{ submitting() ? 'Sipariş oluşturuluyor...' : 'Siparişi Tamamla · ' + formatPrice(cart()!.totalAmount) }}
           </button>
         </form>
