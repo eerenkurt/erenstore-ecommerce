@@ -1,3 +1,5 @@
+using Entities.Enums;
+
 namespace Entities.Models;
 
 public class OrderItem : BaseModel
@@ -10,5 +12,8 @@ public class OrderItem : BaseModel
 
     public int Quantity { get; set; }
 
+    // satın alma anındaki fiyat; ürünün fiyatı sonra değişse de sipariş etkilenmez
     public decimal Price { get; set; }
+
+    public OrderStatus Status { get; set; } = OrderStatus.New;
 }

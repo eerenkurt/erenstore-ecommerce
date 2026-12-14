@@ -10,6 +10,10 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
     {
         builder.Property(p => p.Price).HasPrecision(18, 2);
 
+        // PostgreSQL'in xmin kolonu: iki kişi son ürünü aynı anda alırsa
+        // ikinci kayıt reddedilir, stok eksiye düşmez
+        builder.Property<uint>("Version").IsRowVersion();
+
         // bir ürünün bir mağazası olur, mağaza silinirse ürünleri de silinir
         builder.HasOne(p => p.Seller)
             .WithMany(s => s.Products)

@@ -36,8 +36,11 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.Stock, opt => opt.MapFrom(src => src.Product.Stock))
             .ForMember(dest => dest.IsAvailable, opt => opt.MapFrom(src => src.Product.IsOnSale() && src.Product.Stock >= src.Quantity));
 
-        CreateMap<Order, OrderDto>();
+        CreateMap<Order, OrderDto>()
+            .ForMember(dest => dest.CustomerName, opt => opt.MapFrom(src => src.Customer.FirstName + " " + src.Customer.LastName));
         CreateMap<OrderItem, OrderItemDto>()
-            .ForMember(dest => dest.ProductName, opt => opt.MapFrom(src => src.Product.Name));
+            .ForMember(dest => dest.ProductName, opt => opt.MapFrom(src => src.Product.Name))
+            .ForMember(dest => dest.ImageUrl, opt => opt.MapFrom(src => src.Product.Images.OrderBy(i => i.DisplayOrder).Select(i => i.Url).FirstOrDefault()))
+            .ForMember(dest => dest.StoreName, opt => opt.MapFrom(src => src.Product.Seller.StoreName));
     }
 }

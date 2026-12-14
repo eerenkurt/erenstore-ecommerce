@@ -7,188 +7,197 @@ using Entities.Models;
 
 namespace Application.Services;
 
-public class OrderManager : IOrderService
+public class OrderManager(
+    IRepository<Order> orderRepository,
+    IRepository<CartItem> cartItemRepository,
+    IRepository<Address> addressRepository,
+    IRepository<Seller> sellerRepository,
+    IMapper mapper) : IOrderService
 {
-    private readonly IRepository<Order> _orderRepository;
-    private readonly IRepository<CartItem> _cartItemRepository;
-    private readonly IRepository<Address> _addressRepository;
-    private readonly IProductRepository _productRepository;
-    private readonly IMapper _mapper;
+    private static readonly string[] OrderDetails =
+        ["Customer", "OrderItems.Product.Images", "OrderItems.Product.Seller"];
 
-    public OrderManager(IRepository<Order> orderRepository, IRepository<CartItem> cartItemRepository, IRepository<Address> addressRepository, IProductRepository productRepository, IMapper mapper)
+    // sipariş, stok, adres ve sepet değişiklikleri tek SaveChanges içinde:
+    // ya hepsi birden kaydedilir ya da hiçbiri
+    public async Task<int> CheckoutAsync(int customerId, CheckoutDto dto)
     {
-        _orderRepository = orderRepository;
-        _cartItemRepository = cartItemRepository;
-        _productRepository = productRepository;
-        _mapper = mapper;
-        _addressRepository = addressRepository;
-    }
+        var cartItems = (await cartItemRepository.GetAllAsync(
+            ci => ci.CustomerId == customerId, "Product.Seller.User")).ToList();
 
-    public async Task<bool> CheckoutAsync(int customerId, CheckoutDto dto)
-    {
-        var cartItems = await _cartItemRepository.GetAllAsync(
-            ci => ci.CustomerId == customerId,
-            "Product"
-        );
+        if (cartItems.Count == 0)
+            throw new BusinessRuleException("Sepetiniz boş.");
 
-        if (cartItems == null || !cartItems.Any())
-            throw new BusinessRuleException("Sipariş vermek için sepetinizde en az bir ürün olmalıdır.");
-
-        // --- Adresi çözümle ---
-        string recipientName, phoneNumber, city, district, addressLine;
-        string? postalCode;
-
-        if (dto.AddressId.HasValue)
-        {
-            var savedAddress = await _addressRepository.GetByIdAsync(dto.AddressId.Value);
-            if (savedAddress == null)
-                throw new NotFoundException($"Id'si {dto.AddressId} olan adres bulunamadı.");
-
-            if (savedAddress.CustomerId != customerId)
-                throw new ForbiddenException("Bu adresi kullanma yetkiniz bulunmamaktadır.");
-
-            recipientName = savedAddress.RecipientName;
-            phoneNumber = savedAddress.PhoneNumber;
-            city = savedAddress.City;
-            district = savedAddress.District;
-            addressLine = savedAddress.AddressLine;
-            postalCode = savedAddress.PostalCode;
-        }
-        else
-        {
-            if (string.IsNullOrWhiteSpace(dto.RecipientName) || string.IsNullOrWhiteSpace(dto.PhoneNumber) ||
-                string.IsNullOrWhiteSpace(dto.City) || string.IsNullOrWhiteSpace(dto.District) ||
-                string.IsNullOrWhiteSpace(dto.AddressLine))
-                throw new BusinessRuleException("Teslimat adresi bilgileri eksik.");
-
-            recipientName = dto.RecipientName!;
-            phoneNumber = dto.PhoneNumber!;
-            city = dto.City!;
-            district = dto.District!;
-            addressLine = dto.AddressLine!;
-            postalCode = dto.PostalCode;
-
-            if (dto.SaveAddress)
-            {
-                var newAddress = new Address
-                {
-                    CustomerId = customerId,
-                    Title = string.IsNullOrWhiteSpace(dto.AddressTitle) ? "Adresim" : dto.AddressTitle!,
-                    RecipientName = recipientName,
-                    PhoneNumber = phoneNumber,
-                    City = city,
-                    District = district,
-                    AddressLine = addressLine,
-                    PostalCode = postalCode
-                };
-
-                await _addressRepository.AddAsync(newAddress);
-                await _addressRepository.SaveChangesAsync();
-            }
-        }
-
-        // --- Ödemeyi simüle et ---
-        if (!IsPaymentValid(dto))
-            throw new BusinessRuleException("Ödeme başarısız: kart bilgileri geçersiz.");
-
-        // --- Siparişi oluştur ---
         var order = new Order
         {
             CustomerId = customerId,
-            Status = OrderStatus.New,
-            PaymentStatus = PaymentStatus.Paid,
-            RecipientName = recipientName,
-            PhoneNumber = phoneNumber,
-            City = city,
-            District = district,
-            AddressLine = addressLine,
-            PostalCode = postalCode,
-            CreatedDate = DateTime.UtcNow
+            // gerçek ödeme altyapısı yok, kart biçimi geçerliyse ödenmiş sayılır
+            PaymentStatus = PaymentStatus.Paid
         };
 
-        decimal totalAmount = 0;
+        await SetAddressAsync(order, customerId, dto);
 
         foreach (var cartItem in cartItems)
         {
             var product = cartItem.Product;
 
+            if (!product.IsOnSale())
+                throw new BusinessRuleException($"'{product.Name}' satıştan kaldırıldı. Lütfen sepetinizden çıkarın.");
+
             if (product.Stock < cartItem.Quantity)
-                throw new BusinessRuleException($"'{product.Name}' ürünü için yetersiz stok! Kalan stok: {product.Stock}");
+                throw new BusinessRuleException($"'{product.Name}' için yeterli stok yok. Kalan stok: {product.Stock}");
 
             product.Stock -= cartItem.Quantity;
-            await _productRepository.UpdateAsync(product);
 
-            var orderItem = new OrderItem
+            order.OrderItems.Add(new OrderItem
             {
                 ProductId = product.Id,
                 Quantity = cartItem.Quantity,
-                Price = product.Price,
-                CreatedDate = DateTime.UtcNow
-            };
+                Price = product.Price
+            });
 
-            order.OrderItems.Add(orderItem);
-            totalAmount += product.Price * cartItem.Quantity;
+            await cartItemRepository.DeleteAsync(cartItem);
         }
 
-        order.TotalAmount = totalAmount;
+        order.TotalAmount = order.OrderItems.Sum(i => i.Price * i.Quantity);
 
-        await _orderRepository.AddAsync(order);
-        await _orderRepository.SaveChangesAsync();
+        await orderRepository.AddAsync(order);
+        await orderRepository.SaveChangesAsync();
 
-        foreach (var cartItem in cartItems)
-        {
-            await _cartItemRepository.DeleteAsync(cartItem);
-        }
-        await _cartItemRepository.SaveChangesAsync();
-
-        return true;
+        return order.Id;
     }
 
-    // gerçek bir ödeme sağlayıcısına bağlanmıyoruz, sadece biçimsel bir kontrol yapıyoruz
-    private static bool IsPaymentValid(CheckoutDto dto)
-    {
-        var cardNumberDigits = dto.CardNumber?.Replace(" ", "") ?? string.Empty;
-
-        return !string.IsNullOrWhiteSpace(dto.CardHolderName)
-            && cardNumberDigits.Length == 16 && cardNumberDigits.All(char.IsDigit)
-            && !string.IsNullOrWhiteSpace(dto.ExpiryDate)
-            && !string.IsNullOrWhiteSpace(dto.Cvv) && dto.Cvv.Length == 3 && dto.Cvv.All(char.IsDigit);
-    }
-
-    // müşterinin kendi siparişlerini listelediği metot
     public async Task<IEnumerable<OrderDto>> GetOrdersByCustomerIdAsync(int customerId)
     {
-        var orders = await _orderRepository.GetAllAsync(
-            o => o.CustomerId == customerId,
-            "OrderItems.Product"
-        );
-
-        return _mapper.Map<IEnumerable<OrderDto>>(orders);
+        var orders = await orderRepository.GetAllAsync(o => o.CustomerId == customerId, OrderDetails);
+        return mapper.Map<IEnumerable<OrderDto>>(orders.OrderByDescending(o => o.Id));
     }
 
-    // adminin sistemdeki tüm siparişleri listelediği metot
-    public async Task<IEnumerable<OrderDto>> GetAllOrdersAsync()
+    public async Task<IEnumerable<OrderDto>> GetSellerOrdersAsync(int userId)
     {
-        var orders = await _orderRepository.GetAllAsync(
-            null,
-            "OrderItems.Product"
-        );
+        var store = await GetStoreAsync(userId);
 
-        return _mapper.Map<IEnumerable<OrderDto>>(orders);
+        var orders = await orderRepository.GetAllAsync(
+            o => o.OrderItems.Any(i => i.Product.SellerId == store.Id), OrderDetails);
+
+        return orders
+            .OrderByDescending(o => o.Id)
+            .Select(order => ToSellerView(order, store.Id))
+            .ToList();
     }
 
-    public async Task UpdateOrderStatusAsync(int orderId, UpdateOrderStatusDto updateDto)
+    public async Task UpdateItemStatusAsync(int userId, int orderItemId, OrderStatus status)
     {
-        var order = await _orderRepository.GetByIdAsync(orderId);
+        var store = await GetStoreAsync(userId);
 
-        if (order == null)
+        var order = await orderRepository.FirstOrDefaultAsync(
+                o => o.OrderItems.Any(i => i.Id == orderItemId), "OrderItems.Product")
+            ?? throw new NotFoundException("Sipariş kalemi bulunamadı.");
+
+        var item = order.OrderItems.First(i => i.Id == orderItemId);
+
+        if (item.Product.SellerId != store.Id)
+            throw new ForbiddenException("Bu sipariş kalemi sizin mağazanıza ait değil.");
+
+        ChangeStatus(item, status);
+        await SaveStatusAsync(order);
+    }
+
+    public async Task<PagedResult<OrderDto>> GetAllOrdersAsync(PageRequestDto page)
+    {
+        var (orders, totalCount) = await orderRepository.GetPagedAsync(
+            null, page.PageNumber, page.PageSize, OrderDetails);
+
+        return new PagedResult<OrderDto>
         {
-            throw new NotFoundException($"ID'si {orderId} olan sipariş bulunamadı.");
-        }
+            Items = mapper.Map<List<OrderDto>>(orders),
+            TotalCount = totalCount,
+            PageNumber = page.PageNumber,
+            PageSize = page.PageSize
+        };
+    }
 
-        order.Status = updateDto.Status;
+    public async Task UpdateOrderStatusAsync(int orderId, OrderStatus status)
+    {
+        var order = await orderRepository.GetByIdAsync(orderId, "OrderItems.Product")
+            ?? throw new NotFoundException("Sipariş bulunamadı.");
 
-        await _orderRepository.UpdateAsync(order);
-        await _orderRepository.SaveChangesAsync();
+        // zaten ilerlemiş, teslim edilmiş ya da iptal edilmiş kalemlere dokunulmaz
+        var items = order.OrderItems.Where(i => CanChangeStatus(i.Status, status)).ToList();
+
+        if (items.Count == 0)
+            throw new BusinessRuleException("Sipariş bu duruma geçirilemez.");
+
+        foreach (var item in items)
+            ChangeStatus(item, status);
+
+        await SaveStatusAsync(order);
+    }
+
+    private static void ChangeStatus(OrderItem item, OrderStatus status)
+    {
+        if (!CanChangeStatus(item.Status, status))
+            throw new BusinessRuleException("Sipariş kalemi bu duruma geçirilemez.");
+
+        // iptal edilen ürün yeniden satılabilsin
+        if (status == OrderStatus.Cancelled)
+            item.Product.Stock += item.Quantity;
+
+        item.Status = status;
+    }
+
+    // durum sadece ileri gider; teslim edilen ya da iptal edilen kalem artık değişmez
+    private static bool CanChangeStatus(OrderStatus current, OrderStatus next) =>
+        current is not (OrderStatus.Delivered or OrderStatus.Cancelled) && next > current;
+
+    private async Task SaveStatusAsync(Order order)
+    {
+        order.RefreshStatus();
+        await orderRepository.UpdateAsync(order);
+        await orderRepository.SaveChangesAsync();
+    }
+
+    private async Task<Seller> GetStoreAsync(int userId)
+    {
+        return await sellerRepository.FirstOrDefaultAsync(s => s.UserId == userId)
+            ?? throw new ForbiddenException("Bu işlem için bir mağazanız olmalı.");
+    }
+
+    // aynı siparişteki başka mağazaların ürünleri ve tutarları satıcıya gösterilmez
+    private OrderDto ToSellerView(Order order, int sellerId)
+    {
+        var dto = mapper.Map<OrderDto>(order);
+        var ownItemIds = order.OrderItems.Where(i => i.Product.SellerId == sellerId).Select(i => i.Id).ToHashSet();
+
+        dto.OrderItems = dto.OrderItems.Where(i => ownItemIds.Contains(i.Id)).ToList();
+        dto.TotalAmount = dto.OrderItems.Sum(i => i.Price * i.Quantity);
+        return dto;
+    }
+
+    private async Task SetAddressAsync(Order order, int customerId, CheckoutDto dto)
+    {
+        var address = dto.AddressId.HasValue
+            ? await addressRepository.FirstOrDefaultAsync(a => a.Id == dto.AddressId && a.CustomerId == customerId)
+                ?? throw new NotFoundException("Seçilen adres bulunamadı.")
+            : new Address
+            {
+                CustomerId = customerId,
+                Title = string.IsNullOrWhiteSpace(dto.AddressTitle) ? "Adresim" : dto.AddressTitle,
+                RecipientName = dto.RecipientName!,
+                PhoneNumber = dto.PhoneNumber!,
+                City = dto.City!,
+                District = dto.District!,
+                AddressLine = dto.AddressLine!,
+                PostalCode = dto.PostalCode
+            };
+
+        if (dto.AddressId == null && dto.SaveAddress)
+            await addressRepository.AddAsync(address);
+
+        order.RecipientName = address.RecipientName;
+        order.PhoneNumber = address.PhoneNumber;
+        order.City = address.City;
+        order.District = address.District;
+        order.AddressLine = address.AddressLine;
+        order.PostalCode = address.PostalCode;
     }
 }
