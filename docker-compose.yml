@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: erenstore
+      POSTGRES_USER: erenstore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env dosyasında POSTGRES_PASSWORD tanımlayın}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erenstore"]
+      interval: 5s
+      retries: 10
+
+  # dışarıya açılmaz, yalnızca frontend üzerinden erişilir
+  backend:
+    build: ./backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Development: örnek veri eklenir, Swagger açılır, SMTP yoksa e-postalar konsola yazılır
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      ConnectionStrings__ErenStorePostgres: Host=postgres;Database=erenstore;Username=erenstore;Password=${POSTGRES_PASSWORD}
+      JwtSettings__SecretKey: ${JWT_SECRET:?.env dosyasında JWT_SECRET tanımlayın}
+      AppSettings__ClientUrl: ${CLIENT_URL:-http://localhost:8080}
+      SmtpSettings__Host: ${SMTP_HOST:-}
+      SmtpSettings__Username: ${SMTP_USERNAME:-}
+      SmtpSettings__Password: ${SMTP_PASSWORD:-}
+      SmtpSettings__FromEmail: ${SMTP_FROM:-}
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      - backend
+    ports:
+      - "8080:80"
+
+volumes:
+  postgres-data:
