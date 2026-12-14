@@ -1,18 +1,18 @@
 import { inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { CanActivateFn, Router } from '@angular/router';
+import { Role } from '../models/auth.model';
 import { AuthService } from '../services/auth.service';
 
-export const authGuard = () => {
-  const auth = inject(AuthService);
-  const router = inject(Router);
-  if (auth.isLoggedIn()) return true;
-  return router.parseUrl('/giris');
-};
+export const roleGuard =
+  (...roles: Role[]): CanActivateFn =>
+  (_route, state) => {
+    const auth = inject(AuthService);
+    const router = inject(Router);
 
-export const roleGuard = (...roles: string[]) => () => {
-  const auth = inject(AuthService);
-  const router = inject(Router);
-  if (!auth.isLoggedIn()) return router.parseUrl('/giris');
-  if (roles.includes(auth.currentRole() ?? '')) return true;
-  return router.parseUrl('/');
-};
+    const role = auth.currentRole();
+    if (!role) return router.createUrlTree(['/giris'], { queryParams: { returnUrl: state.url } });
+    return roles.includes(role) || router.parseUrl('/');
+  };
+
+// giriş yapmış kullanıcı giriş ve kayıt sayfalarını görmesin
+export const guestGuard: CanActivateFn = () => !inject(AuthService).isLoggedIn() || inject(Router).parseUrl('/');

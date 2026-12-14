@@ -1,74 +1,99 @@
-import { Injectable, signal, computed } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
+import { Observable, finalize, shareReplay, tap } from 'rxjs';
 import { API_BASE_URL } from '../config/api.config';
-import { LoginRequest, LoginResponse, RegisterRequest, DecodedToken } from '../models/auth.model';
-import { Observable, tap } from 'rxjs';
+import { LoginRequest, RegisterRequest, ResetPasswordRequest, Session } from '../models/auth.model';
+import { MessageResponse } from '../models/common.model';
+import { decodeToken } from '../utils/decode-token';
+
+const SESSION_KEY = 'eren_store_session';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly TOKEN_KEY = 'eren_store_token';
-  private tokenSignal = signal<string | null>(localStorage.getItem(this.TOKEN_KEY));
+  private http = inject(HttpClient);
+  private router = inject(Router);
 
-  readonly isLoggedIn = computed(() => !!this.tokenSignal());
-  readonly currentRole = computed(() => {
-    const token = this.tokenSignal();
-    if (!token) return null;
-    return this.decodeToken(token)?.role ?? null;
-  });
-  readonly currentUserId = computed(() => {
-    const token = this.tokenSignal();
-    if (!token) return null;
-    return this.decodeToken(token)?.nameid ?? null;
-  });
+  private session = signal<Session | null>(readSession());
+  private pendingRefresh: Observable<Session> | null = null;
+
+  readonly accessToken = computed(() => this.session()?.accessToken ?? null);
   readonly currentUser = computed(() => {
-    const token = this.tokenSignal();
-    if (!token) return null;
-    return this.decodeToken(token);
+    const token = this.accessToken();
+    return token ? decodeToken(token) : null;
   });
+  readonly isLoggedIn = computed(() => this.currentUser() !== null);
+  readonly currentRole = computed(() => this.currentUser()?.role ?? null);
+  // satıcılar da alışveriş yapabilir, yönetici hesabı yapamaz
+  readonly canShop = computed(() => this.currentRole() === 'Customer' || this.currentRole() === 'Seller');
 
-  constructor(private http: HttpClient, private router: Router) {}
-
-  login(req: LoginRequest): Observable<LoginResponse> {
-    return this.http.post<LoginResponse>(`${API_BASE_URL}/auth/login`, req).pipe(
-      tap(res => {
-        localStorage.setItem(this.TOKEN_KEY, res.token);
-        this.tokenSignal.set(res.token);
-      })
-    );
+  constructor() {
+    // başka sekmede giriş, çıkış ya da yenileme olursa bu sekme de güncellensin
+    window.addEventListener('storage', event => {
+      if (event.key === SESSION_KEY) this.session.set(readSession());
+    });
   }
 
-  register(req: RegisterRequest): Observable<{ message: string }> {
-    return this.http.post<{ message: string }>(`${API_BASE_URL}/auth/register`, req);
+  login(request: LoginRequest): Observable<Session> {
+    return this.http.post<Session>(`${API_BASE_URL}/auth/login`, request).pipe(tap(s => this.saveSession(s)));
+  }
+
+  register(request: RegisterRequest): Observable<MessageResponse> {
+    return this.http.post<MessageResponse>(`${API_BASE_URL}/auth/register`, request);
+  }
+
+  verifyEmail(email: string, code: string): Observable<Session> {
+    return this.http
+      .post<Session>(`${API_BASE_URL}/auth/verify-email`, { email, code })
+      .pipe(tap(s => this.saveSession(s)));
+  }
+
+  resendVerification(email: string): Observable<MessageResponse> {
+    return this.http.post<MessageResponse>(`${API_BASE_URL}/auth/resend-verification`, { email });
+  }
+
+  forgotPassword(email: string): Observable<MessageResponse> {
+    return this.http.post<MessageResponse>(`${API_BASE_URL}/auth/forgot-password`, { email });
+  }
+
+  resetPassword(request: ResetPasswordRequest): Observable<MessageResponse> {
+    return this.http.post<MessageResponse>(`${API_BASE_URL}/auth/reset-password`, request);
+  }
+
+  // refresh token tek kullanımlık; aynı anda düşen istekler tek yenilemeyi paylaşır
+  refresh(): Observable<Session> {
+    this.pendingRefresh ??= this.http
+      .post<Session>(`${API_BASE_URL}/auth/refresh`, { refreshToken: this.session()?.refreshToken ?? '' })
+      .pipe(
+        tap(s => this.saveSession(s)),
+        finalize(() => (this.pendingRefresh = null)),
+        shareReplay(1),
+      );
+    return this.pendingRefresh;
   }
 
   logout(): void {
-    localStorage.removeItem(this.TOKEN_KEY);
-    this.tokenSignal.set(null);
+    // sunucu yanıt vermese de bu cihazdaki oturum kapanır
+    this.http.post(`${API_BASE_URL}/auth/logout`, null).subscribe({ error: () => undefined });
+    this.clearSession();
     this.router.navigate(['/']);
   }
 
-  getToken(): string | null {
-    return this.tokenSignal();
+  clearSession(): void {
+    localStorage.removeItem(SESSION_KEY);
+    this.session.set(null);
   }
 
-  private decodeToken(token: string): DecodedToken | null {
-    try {
-      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-      // atob binary string döndürür; Türkçe karakterler için UTF-8 olarak çözmek gerekir
-      const bytes = Uint8Array.from(atob(payload), c => c.charCodeAt(0));
-      const decoded = JSON.parse(new TextDecoder().decode(bytes));
-      // .NET JWT uses full claim URIs — normalize
-      return {
-        nameid: decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'] ?? decoded.nameid ?? decoded.sub,
-        email: decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress'] ?? decoded.email,
-        role: decoded['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ?? decoded.role,
-        firstName: decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname'] ?? decoded.given_name,
-        lastName: decoded['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname'] ?? decoded.family_name,
-        exp: decoded.exp,
-      };
-    } catch {
-      return null;
-    }
+  private saveSession(session: Session): void {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    this.session.set(session);
+  }
+}
+
+function readSession(): Session | null {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null');
+  } catch {
+    return null;
   }
 }
