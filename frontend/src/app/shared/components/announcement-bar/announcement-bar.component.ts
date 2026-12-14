@@ -2,12 +2,11 @@ import { Component, signal, OnInit, OnDestroy } from '@angular/core';
 
 @Component({
   selector: 'app-announcement-bar',
-  standalone: true,
   template: `
-    <div class="bg-brand-950 h-8 flex items-center justify-center overflow-hidden px-4">
-      <p class="text-xs text-brand-100 tracking-wide transition-opacity duration-500 ease-in-out"
+    <div class="bg-[#182440] h-8 flex items-center justify-center overflow-hidden px-4">
+      <p class="text-xs text-[#dde7f4] tracking-wide transition-opacity duration-500 ease-in-out"
         [class.opacity-0]="!visible()">
-        <span class="text-brand-300 mr-1.5">✦</span>{{ messages[index()] }}
+        {{ messages[index()] }}
       </p>
     </div>
   `,

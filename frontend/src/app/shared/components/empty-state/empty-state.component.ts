@@ -3,10 +3,9 @@ import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-empty-state',
-  standalone: true,
   imports: [RouterLink],
   template: `
-    <div class="text-center py-16 px-6 border border-dashed border-slate-200 rounded-xl">
+    <div class="text-center py-16 px-6 border border-slate-200 rounded-xl">
       <div class="mx-auto mb-4 w-11 h-11 rounded-full bg-slate-50 flex items-center justify-center">
         <svg class="w-5 h-5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
           @switch (icon) {
@@ -22,6 +21,9 @@ import { RouterLink } from '@angular/router';
             @case ('box') {
               <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
             }
+            @case ('heart') {
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 20.5s-7.5-4.6-9.2-9.2C1.6 7.9 3.7 4.8 7 4.8c2.1 0 3.9 1.1 5 2.9 1.1-1.8 2.9-2.9 5-2.9 3.3 0 5.4 3.1 4.2 6.5-1.7 4.6-9.2 9.2-9.2 9.2z" />
+            }
             @default {
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 10a7 7 0 11-14 0 7 7 0 0114 0z" />
             }
@@ -34,7 +36,7 @@ import { RouterLink } from '@angular/router';
       }
       @if (ctaLabel && ctaLink) {
         <a [routerLink]="ctaLink"
-          class="mt-5 inline-block px-5 py-2 border border-brand-200 bg-brand-50 text-brand-800 text-xs font-medium rounded-lg hover:bg-brand-100 transition-colors">
+          class="btn-secondary btn-small mt-5">
           {{ ctaLabel }}
         </a>
       }
@@ -44,7 +46,7 @@ import { RouterLink } from '@angular/router';
 export class EmptyStateComponent {
   @Input({ required: true }) title = '';
   @Input() subtitle = '';
-  @Input() icon: 'cart' | 'order' | 'address' | 'box' | 'search' = 'search';
+  @Input() icon: 'cart' | 'order' | 'address' | 'box' | 'heart' | 'search' = 'search';
   @Input() ctaLabel = '';
   @Input() ctaLink = '';
 }
