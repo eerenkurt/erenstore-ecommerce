@@ -1,18 +1,39 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../config/api.config';
-import { PendingSeller, ApproveSellerRequest } from '../models/admin.model';
+import { MessageResponse, PagedResult, PageRequest } from '../models/common.model';
+import { AuditLog, LoginHistory } from '../models/log.model';
+import { Seller, SellerStatus } from '../models/seller.model';
+import { UserListItem } from '../models/user.model';
+import { toParams } from '../utils/to-params';
 
 @Injectable({ providedIn: 'root' })
 export class AdminService {
-  constructor(private http: HttpClient) {}
+  private http = inject(HttpClient);
+  private url = `${API_BASE_URL}/admin`;
 
-  getPendingSellers(): Observable<PendingSeller[]> {
-    return this.http.get<PendingSeller[]>(`${API_BASE_URL}/admin/pending-sellers`);
+  getUsers(request: PageRequest): Observable<PagedResult<UserListItem>> {
+    return this.http.get<PagedResult<UserListItem>>(`${this.url}/users`, { params: toParams(request) });
   }
 
-  approveSeller(req: ApproveSellerRequest): Observable<{ message: string }> {
-    return this.http.put<{ message: string }>(`${API_BASE_URL}/admin/approve-seller`, req);
+  setUserActive(id: number, isActive: boolean): Observable<MessageResponse> {
+    return this.http.put<MessageResponse>(`${this.url}/users/${id}/status`, { isActive });
+  }
+
+  getSellers(): Observable<Seller[]> {
+    return this.http.get<Seller[]>(`${this.url}/sellers`);
+  }
+
+  setSellerStatus(id: number, status: SellerStatus): Observable<MessageResponse> {
+    return this.http.put<MessageResponse>(`${this.url}/sellers/${id}/status`, { status });
+  }
+
+  getAuditLogs(request: PageRequest): Observable<PagedResult<AuditLog>> {
+    return this.http.get<PagedResult<AuditLog>>(`${this.url}/audit-logs`, { params: toParams(request) });
+  }
+
+  getLoginHistories(request: PageRequest): Observable<PagedResult<LoginHistory>> {
+    return this.http.get<PagedResult<LoginHistory>>(`${this.url}/login-histories`, { params: toParams(request) });
   }
 }
