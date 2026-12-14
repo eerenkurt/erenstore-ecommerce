@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
@@ -11,6 +12,7 @@ public class CommentManager(
     IRepository<Comment> commentRepository,
     IRepository<Product> productRepository,
     IRepository<OrderItem> orderItemRepository,
+    IAuditLogService auditLog,
     IMapper mapper) : ICommentService
 {
     public async Task<IEnumerable<CommentDto>> GetByProductAsync(int productId)
@@ -87,6 +89,7 @@ public class CommentManager(
         await commentRepository.DeleteAsync(comment);
         await commentRepository.SaveChangesAsync();
         await RefreshRatingAsync(comment.ProductId);
+        await auditLog.LogAsync(userId, AuditActions.CommentDeleted, nameof(Comment), commentId);
     }
 
     private Task<bool> HasReceivedAsync(int userId, int productId)

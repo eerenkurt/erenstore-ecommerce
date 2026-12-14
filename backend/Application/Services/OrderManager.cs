@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
@@ -12,6 +13,7 @@ public class OrderManager(
     IRepository<CartItem> cartItemRepository,
     IRepository<Address> addressRepository,
     IRepository<Seller> sellerRepository,
+    IAuditLogService auditLog,
     IMapper mapper) : IOrderService
 {
     private static readonly string[] OrderDetails =
@@ -62,6 +64,7 @@ public class OrderManager(
 
         await orderRepository.AddAsync(order);
         await orderRepository.SaveChangesAsync();
+        await auditLog.LogAsync(customerId, AuditActions.OrderCreated, nameof(Order), order.Id, $"{order.TotalAmount} TL");
 
         return order.Id;
     }
@@ -99,7 +102,7 @@ public class OrderManager(
             throw new ForbiddenException("Bu sipariş kalemi sizin mağazanıza ait değil.");
 
         ChangeStatus(item, status);
-        await SaveStatusAsync(order);
+        await SaveStatusAsync(userId, order, $"Kalem #{item.Id}: {status}");
     }
 
     public async Task<PagedResult<OrderDto>> GetAllOrdersAsync(PageRequestDto page)
@@ -116,7 +119,7 @@ public class OrderManager(
         };
     }
 
-    public async Task UpdateOrderStatusAsync(int orderId, OrderStatus status)
+    public async Task UpdateOrderStatusAsync(int adminId, int orderId, OrderStatus status)
     {
         var order = await orderRepository.GetByIdAsync(orderId, "OrderItems.Product")
             ?? throw new NotFoundException("Sipariş bulunamadı.");
@@ -130,7 +133,7 @@ public class OrderManager(
         foreach (var item in items)
             ChangeStatus(item, status);
 
-        await SaveStatusAsync(order);
+        await SaveStatusAsync(adminId, order, $"Tümü: {status}");
     }
 
     private static void ChangeStatus(OrderItem item, OrderStatus status)
@@ -149,11 +152,12 @@ public class OrderManager(
     private static bool CanChangeStatus(OrderStatus current, OrderStatus next) =>
         current is not (OrderStatus.Delivered or OrderStatus.Cancelled) && next > current;
 
-    private async Task SaveStatusAsync(Order order)
+    private async Task SaveStatusAsync(int userId, Order order, string details)
     {
         order.RefreshStatus();
         await orderRepository.UpdateAsync(order);
         await orderRepository.SaveChangesAsync();
+        await auditLog.LogAsync(userId, AuditActions.OrderStatusChanged, nameof(Order), order.Id, details);
     }
 
     private async Task<Seller> GetStoreAsync(int userId)

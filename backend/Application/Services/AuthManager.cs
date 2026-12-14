@@ -13,6 +13,7 @@ public class AuthManager(
     IRepository<LoginHistory> loginHistoryRepository,
     ITokenService tokenService,
     IEmailService emailService,
+    IAuditLogService auditLog,
     IConfiguration configuration) : IAuthService
 {
     private static readonly TimeSpan VerificationLifetime = TimeSpan.FromMinutes(15);
@@ -37,6 +38,7 @@ public class AuthManager(
 
         await userRepository.AddAsync(user);
         await SendVerificationCodeAsync(user);
+        await auditLog.LogAsync(user.Id, AuditActions.UserRegistered, nameof(User), user.Id);
     }
 
     public async Task<TokenDto> LoginAsync(LoginDto dto, string ipAddress, string? userAgent)
@@ -159,6 +161,7 @@ public class AuthManager(
 
         await userRepository.UpdateAsync(user);
         await userRepository.SaveChangesAsync();
+        await auditLog.LogAsync(user.Id, AuditActions.PasswordReset, nameof(User), user.Id);
     }
 
     private async Task<User?> FindByEmailAsync(string email)

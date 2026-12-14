@@ -9,12 +9,16 @@ public class MappingProfile : Profile
     public MappingProfile()
     {
         CreateMap<User, UserProfileDto>();
+        CreateMap<User, UserListDto>();
+        CreateMap<LoginHistory, LoginHistoryDto>()
+            .ForMember(dest => dest.UserEmail, opt => opt.MapFrom(src => src.User.Email));
+        CreateMap<AuditLog, AuditLogDto>()
+            .ForMember(dest => dest.UserEmail, opt => opt.MapFrom(src => src.User == null ? null : src.User.Email));
 
         CreateMap<Address, AddressDto>();
         CreateMap<CreateAddressDto, Address>();
 
         CreateMap<Category, CategoryDto>();
-        CreateMap<CreateCategoryDto, Category>();
 
         CreateMap<SellerApplicationDto, Seller>();
         CreateMap<Seller, StoreDto>();

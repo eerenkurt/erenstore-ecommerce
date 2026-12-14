@@ -51,7 +51,7 @@ public class OrdersController(IOrderService orderService) : ControllerBase
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateOrderStatus(int id, [FromBody] UpdateOrderStatusDto dto)
     {
-        await orderService.UpdateOrderStatusAsync(id, dto.Status);
+        await orderService.UpdateOrderStatusAsync(User.GetUserId(), id, dto.Status);
         return NoContent();
     }
 }

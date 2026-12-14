@@ -1,54 +1,70 @@
+using Application.Common;
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
 using AutoMapper;
 using Entities.Models;
 
 namespace Application.Services;
 
-public class CategoryManager : ICategoryService
+public class CategoryManager(
+    IRepository<Category> categoryRepository,
+    IRepository<Product> productRepository,
+    IAuditLogService auditLog,
+    IMapper mapper) : ICategoryService
 {
-    private readonly IRepository<Category> _categoryRepository;
-    private readonly IMapper _mapper;
-
-    public CategoryManager(IRepository<Category> categoryRepository, IMapper mapper)
-    {
-        _categoryRepository = categoryRepository;
-        _mapper = mapper;
-    }
-
     public async Task<IEnumerable<CategoryDto>> GetAllAsync()
     {
-        var categories = await _categoryRepository.GetAllAsync();
-        return _mapper.Map<IEnumerable<CategoryDto>>(categories);
+        var categories = await categoryRepository.GetAllAsync();
+        return mapper.Map<IEnumerable<CategoryDto>>(categories.OrderBy(c => c.Id));
     }
 
-    public async Task<CategoryDto> CreateAsync(CreateCategoryDto dto)
+    public async Task<CategoryDto> CreateAsync(int adminId, CreateCategoryDto dto)
     {
-        var category = _mapper.Map<Category>(dto);
-        await _categoryRepository.AddAsync(category);
-        await _categoryRepository.SaveChangesAsync();
-        return _mapper.Map<CategoryDto>(category);
+        var category = new Category { Name = await ValidateNameAsync(dto.Name) };
+
+        await categoryRepository.AddAsync(category);
+        await categoryRepository.SaveChangesAsync();
+        await auditLog.LogAsync(adminId, AuditActions.CategoryCreated, nameof(Category), category.Id, category.Name);
+
+        return mapper.Map<CategoryDto>(category);
     }
 
-    public async Task<bool> UpdateAsync(UpdateCategoryDto dto)
+    public async Task UpdateAsync(int adminId, UpdateCategoryDto dto)
     {
-        var category = await _categoryRepository.GetByIdAsync(dto.Id);
-        if (category == null) return false;
+        var category = await GetCategoryAsync(dto.Id);
+        category.Name = await ValidateNameAsync(dto.Name, dto.Id);
 
-        category.Name = dto.Name;
-
-        await _categoryRepository.UpdateAsync(category);
-        await _categoryRepository.SaveChangesAsync();
-        return true;
+        await categoryRepository.UpdateAsync(category);
+        await categoryRepository.SaveChangesAsync();
+        await auditLog.LogAsync(adminId, AuditActions.CategoryUpdated, nameof(Category), category.Id, category.Name);
     }
 
-    public async Task<bool> DeleteAsync(int id)
+    public async Task DeleteAsync(int adminId, int id)
     {
-        var category = await _categoryRepository.GetByIdAsync(id);
-        if (category == null) return false;
+        var category = await GetCategoryAsync(id);
 
-        await _categoryRepository.DeleteAsync(category);
-        await _categoryRepository.SaveChangesAsync();
-        return true;
+        if (await productRepository.AnyAsync(p => p.CategoryId == id))
+            throw new BusinessRuleException("Bu kategoride ürün var. Önce ürünleri başka kategoriye taşıyın.");
+
+        await categoryRepository.DeleteAsync(category);
+        await categoryRepository.SaveChangesAsync();
+        await auditLog.LogAsync(adminId, AuditActions.CategoryDeleted, nameof(Category), id, category.Name);
+    }
+
+    private async Task<Category> GetCategoryAsync(int id)
+    {
+        return await categoryRepository.GetByIdAsync(id)
+            ?? throw new NotFoundException("Kategori bulunamadı.");
+    }
+
+    private async Task<string> ValidateNameAsync(string name, int? ignoredId = null)
+    {
+        var trimmed = name.Trim();
+
+        if (await categoryRepository.AnyAsync(c => c.Name.ToLower() == trimmed.ToLower() && c.Id != ignoredId))
+            throw new BusinessRuleException("Bu adda bir kategori zaten var.");
+
+        return trimmed;
     }
 }

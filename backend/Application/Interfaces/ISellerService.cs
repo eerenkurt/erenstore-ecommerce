@@ -10,5 +10,5 @@ public interface ISellerService
     Task<StoreDto> GetStoreAsync(int sellerId);
 
     Task<IEnumerable<SellerDto>> GetAllAsync(SellerStatus? status);
-    Task UpdateStatusAsync(int sellerId, SellerStatus status);
+    Task UpdateStatusAsync(int adminId, int sellerId, SellerStatus status);
 }

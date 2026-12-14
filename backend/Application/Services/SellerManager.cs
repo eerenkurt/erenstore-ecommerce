@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
@@ -10,6 +11,7 @@ namespace Application.Services;
 public class SellerManager(
     IRepository<Seller> sellerRepository,
     IRepository<User> userRepository,
+    IAuditLogService auditLog,
     IMapper mapper) : ISellerService
 {
     public async Task ApplyAsync(int userId, SellerApplicationDto dto)
@@ -37,6 +39,7 @@ public class SellerManager(
 
         await userRepository.UpdateAsync(user);
         await userRepository.SaveChangesAsync();
+        await auditLog.LogAsync(userId, AuditActions.SellerApplied, nameof(Seller), user.Seller.Id, dto.StoreName);
     }
 
     public async Task<SellerDto?> GetMyStoreAsync(int userId)
@@ -60,7 +63,7 @@ public class SellerManager(
         return mapper.Map<IEnumerable<SellerDto>>(sellers.OrderByDescending(s => s.Id));
     }
 
-    public async Task UpdateStatusAsync(int sellerId, SellerStatus status)
+    public async Task UpdateStatusAsync(int adminId, int sellerId, SellerStatus status)
     {
         var seller = await sellerRepository.GetByIdAsync(sellerId, "User")
             ?? throw new NotFoundException("Mağaza bulunamadı.");
@@ -84,5 +87,6 @@ public class SellerManager(
 
         await sellerRepository.UpdateAsync(seller);
         await sellerRepository.SaveChangesAsync();
+        await auditLog.LogAsync(adminId, AuditActions.SellerStatusChanged, nameof(Seller), sellerId, $"{seller.StoreName}: {status}");
     }
 }

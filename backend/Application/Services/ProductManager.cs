@@ -1,4 +1,5 @@
 using System.Globalization;
+using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
@@ -14,6 +15,7 @@ public class ProductManager(
     IRepository<Category> categoryRepository,
     IRepository<Tag> tagRepository,
     IRepository<CartItem> cartItemRepository,
+    IAuditLogService auditLog,
     IMapper mapper) : IProductService
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
@@ -60,6 +62,7 @@ public class ProductManager(
 
         await productRepository.AddAsync(product);
         await productRepository.SaveChangesAsync();
+        await auditLog.LogAsync(userId, AuditActions.ProductCreated, nameof(Product), product.Id, product.Name);
 
         return mapper.Map<ProductDto>(product);
     }
@@ -73,6 +76,7 @@ public class ProductManager(
 
         await productRepository.UpdateAsync(product);
         await productRepository.SaveChangesAsync();
+        await auditLog.LogAsync(userId, AuditActions.ProductUpdated, nameof(Product), product.Id, product.Name);
 
         return mapper.Map<ProductDto>(product);
     }
@@ -89,6 +93,7 @@ public class ProductManager(
             await cartItemRepository.DeleteAsync(cartItem);
 
         await productRepository.SaveChangesAsync();
+        await auditLog.LogAsync(userId, AuditActions.ProductDeleted, nameof(Product), id, product.Name);
     }
 
     // formdan gelen alanları ürüne yazar; ekleme ve güncelleme aynı yolu kullanır

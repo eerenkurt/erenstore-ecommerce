@@ -5,7 +5,7 @@ namespace Application.Interfaces;
 public interface ICategoryService
 {
     Task<IEnumerable<CategoryDto>> GetAllAsync();
-    Task<CategoryDto> CreateAsync(CreateCategoryDto dto);
-    Task<bool> UpdateAsync(UpdateCategoryDto dto);
-    Task<bool> DeleteAsync(int id);
+    Task<CategoryDto> CreateAsync(int adminId, CreateCategoryDto dto);
+    Task UpdateAsync(int adminId, UpdateCategoryDto dto);
+    Task DeleteAsync(int adminId, int id);
 }

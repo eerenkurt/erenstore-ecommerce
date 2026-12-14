@@ -14,5 +14,5 @@ public interface IOrderService
 
     // admin: siparişin tamamı
     Task<PagedResult<OrderDto>> GetAllOrdersAsync(PageRequestDto page);
-    Task UpdateOrderStatusAsync(int orderId, OrderStatus status);
+    Task UpdateOrderStatusAsync(int adminId, int orderId, OrderStatus status);
 }

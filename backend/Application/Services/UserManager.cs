@@ -1,3 +1,4 @@
+using Application.Common;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
@@ -6,7 +7,10 @@ using Entities.Models;
 
 namespace Application.Services;
 
-public class UserManager(IRepository<User> userRepository, IMapper mapper) : IUserService
+public class UserManager(
+    IRepository<User> userRepository,
+    IAuditLogService auditLog,
+    IMapper mapper) : IUserService
 {
     public async Task<UserProfileDto> GetProfileAsync(int userId)
     {
@@ -45,6 +49,7 @@ public class UserManager(IRepository<User> userRepository, IMapper mapper) : IUs
 
         await userRepository.UpdateAsync(user);
         await userRepository.SaveChangesAsync();
+        await auditLog.LogAsync(userId, AuditActions.PasswordChanged, nameof(User), userId);
     }
 
     private async Task<User> GetUserAsync(int userId)
