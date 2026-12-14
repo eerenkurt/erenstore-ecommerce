@@ -1,4 +1,5 @@
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
 using AutoMapper;
 using Entities.Enums;
@@ -6,25 +7,82 @@ using Entities.Models;
 
 namespace Application.Services;
 
-public class SellerManager(IRepository<User> userRepository, IMapper mapper) : ISellerService
+public class SellerManager(
+    IRepository<Seller> sellerRepository,
+    IRepository<User> userRepository,
+    IMapper mapper) : ISellerService
 {
-    public async Task<bool> UpdateSellerStatusAsync(int userId, bool isApproved)
+    public async Task ApplyAsync(int userId, SellerApplicationDto dto)
     {
-        var seller = await userRepository.GetByIdAsync(userId);
-        if (seller == null || seller.UserType != UserTypes.Seller) return false;
+        var user = await userRepository.GetByIdAsync(userId, "Seller")
+            ?? throw new NotFoundException("Kullanıcı bulunamadı.");
 
-        seller.SellerStatus = isApproved ? SellerStatus.Approved : SellerStatus.Rejected;
+        if (user.UserType == UserTypes.Admin)
+            throw new BusinessRuleException("Yönetici hesabıyla mağaza açılamaz.");
 
-        await userRepository.UpdateAsync(seller);
+        switch (user.Seller?.Status)
+        {
+            case SellerStatus.Pending:
+                throw new BusinessRuleException("Bekleyen bir başvurunuz var. Sonuçlanmasını bekleyin.");
+            case SellerStatus.Approved:
+                throw new BusinessRuleException("Zaten onaylı bir mağazanız var.");
+            case SellerStatus.Suspended:
+                throw new BusinessRuleException("Mağazanız askıda. Lütfen bizimle iletişime geçin.");
+        }
+
+        // reddedilen başvuru aynı kayıt üzerinden yeniden gönderilir
+        user.Seller ??= new Seller();
+        mapper.Map(dto, user.Seller);
+        user.Seller.Status = SellerStatus.Pending;
+
+        await userRepository.UpdateAsync(user);
         await userRepository.SaveChangesAsync();
-        return true;
     }
 
-    public async Task<IEnumerable<SellerApplicationDto>> GetPendingSellersAsync()
+    public async Task<SellerDto?> GetMyStoreAsync(int userId)
     {
-        var sellers = await userRepository.GetAllAsync(u =>
-            u.UserType == UserTypes.Seller && u.SellerStatus == SellerStatus.Pending);
+        var seller = await sellerRepository.FirstOrDefaultAsync(s => s.UserId == userId, "User");
+        return mapper.Map<SellerDto?>(seller);
+    }
 
-        return mapper.Map<IEnumerable<SellerApplicationDto>>(sellers);
+    public async Task<StoreDto> GetStoreAsync(int sellerId)
+    {
+        var seller = await sellerRepository.FirstOrDefaultAsync(s =>
+                s.Id == sellerId && s.Status == SellerStatus.Approved && s.User.IsActive)
+            ?? throw new NotFoundException("Mağaza bulunamadı.");
+
+        return mapper.Map<StoreDto>(seller);
+    }
+
+    public async Task<IEnumerable<SellerDto>> GetAllAsync(SellerStatus? status)
+    {
+        var sellers = await sellerRepository.GetAllAsync(s => status == null || s.Status == status, "User");
+        return mapper.Map<IEnumerable<SellerDto>>(sellers.OrderByDescending(s => s.Id));
+    }
+
+    public async Task UpdateStatusAsync(int sellerId, SellerStatus status)
+    {
+        var seller = await sellerRepository.GetByIdAsync(sellerId, "User")
+            ?? throw new NotFoundException("Mağaza bulunamadı.");
+
+        var isAllowed = (seller.Status, status) switch
+        {
+            (SellerStatus.Pending, SellerStatus.Approved or SellerStatus.Rejected) => true,
+            (SellerStatus.Approved, SellerStatus.Suspended) => true,
+            (SellerStatus.Suspended, SellerStatus.Approved) => true,
+            _ => false
+        };
+
+        if (!isAllowed)
+            throw new BusinessRuleException("Mağaza bu duruma geçirilemez.");
+
+        seller.Status = status;
+
+        // rol ancak onayla birlikte değişir; token yenilenince frontend de görür
+        if (status == SellerStatus.Approved)
+            seller.User.UserType = UserTypes.Seller;
+
+        await sellerRepository.UpdateAsync(seller);
+        await sellerRepository.SaveChangesAsync();
     }
 }

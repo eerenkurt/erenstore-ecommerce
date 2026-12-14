@@ -1,121 +1,156 @@
+using System.Globalization;
 using Application.DTOs;
 using Application.Exceptions;
 using Application.Interfaces;
 using AutoMapper;
+using Entities.Enums;
 using Entities.Models;
 
 namespace Application.Services;
 
-public class ProductManager : IProductService
+public class ProductManager(
+    IProductRepository productRepository,
+    IRepository<Seller> sellerRepository,
+    IRepository<Category> categoryRepository,
+    IRepository<Tag> tagRepository,
+    IRepository<CartItem> cartItemRepository,
+    IMapper mapper) : IProductService
 {
-    private readonly IRepository<User> _userRepository;
-    private readonly IProductRepository _productRepository;
-    private readonly IMapper _mapper;
-    private readonly IRepository<Category> _categoryRepository;
-    
-    public ProductManager(IProductRepository productRepository, IMapper mapper, IRepository<User> userRepository, IRepository<Category> categoryRepository)
-    {
-        _productRepository = productRepository;
-        _mapper = mapper;
-        _userRepository = userRepository;
-        _categoryRepository = categoryRepository;
-    }
+    private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     public async Task<PagedResult<ProductDto>> GetProductsAsync(ProductFilterDto filter)
     {
-        var (items, totalCount) = await _productRepository.GetFilteredAsync(
-            filter.SearchTerm, filter.CategoryId, filter.MinPrice, filter.MaxPrice,
-            filter.SortBy, filter.PageNumber, filter.PageSize);
+        var (items, totalCount) = await productRepository.GetFilteredAsync(filter);
 
         return new PagedResult<ProductDto>
         {
-            Items = _mapper.Map<List<ProductDto>>(items),
+            Items = mapper.Map<List<ProductDto>>(items),
             TotalCount = totalCount,
             PageNumber = filter.PageNumber,
             PageSize = filter.PageSize
         };
     }
 
-    public async Task<ProductDto?> GetProductByIdAsync(int id)
+    public async Task<ProductDto> GetProductByIdAsync(int id)
     {
-        var product = await _productRepository.GetByIdAsync(id, "Category");
-        return product is null ? null : _mapper.Map<ProductDto>(product);
+        var product = await productRepository.GetOnSaleByIdAsync(id)
+            ?? throw new NotFoundException("Ürün bulunamadı veya satıştan kaldırıldı.");
+
+        return mapper.Map<ProductDto>(product);
     }
 
-    public async Task<ProductDto> CreateProductAsync(int userId, CreateProductDto createProductDto)
+    public async Task<IEnumerable<string>> GetTagsAsync()
     {
-        var seller = await _userRepository.GetByIdAsync(userId);
-    
-        // önce null kontrolü
-        if (seller == null)
-        {
-            throw new NotFoundException($"Veritabanında Id'si {userId} olan bir satıcı bulunamadı! Lütfen güncel bir token ile istek attığınızdan emin olun.");
-        }
-
-        // nesnenin varlığından emin olduktan sonra mülklerini kontrol edebiliriz
-        if (seller.UserType == Entities.Enums.UserTypes.Seller && 
-            seller.SellerStatus != Entities.Enums.SellerStatus.Approved)
-        {
-            throw new BusinessRuleException("Ürün ekleyebilmek için mağazanızın Admin tarafından onaylanması gerekmektedir.");
-        }
-        
-        var category = await _categoryRepository.GetByIdAsync(createProductDto.CategoryId);
-        if (category == null)
-            throw new NotFoundException($"Id'si {createProductDto.CategoryId} olan kategori bulunamadı.");
-
-        var product = _mapper.Map<Product>(createProductDto);
-        product.SellerId = userId;
-        product.CreatedDate = DateTime.UtcNow;
-        product.IsDeleted = false;
-        product.IsActive = true;
-        product.Category = category;
-
-        if (string.IsNullOrEmpty(product.Description))
-        {
-            product.Description = "Açıklama belirtilmedi.";
-        }
-
-        await _productRepository.AddAsync(product);
-        await _productRepository.SaveChangesAsync();
-    
-        return _mapper.Map<ProductDto>(product);
+        var tags = await tagRepository.GetAllAsync(t => t.Products.Any(p => !p.IsDeleted));
+        return tags.Select(t => t.Name).Order(StringComparer.Create(Turkish, ignoreCase: true)).ToList();
     }
 
-    public async Task<bool> UpdateProductAsync(int userId, UpdateProductDto updateProductDto)
+    public async Task<IEnumerable<ProductDto>> GetMyProductsAsync(int userId)
     {
-        var product = await _productRepository.GetByIdAsync(updateProductDto.Id);
-        if (product is null) return false;
-
-        if (product.SellerId != userId)
-            throw new ForbiddenException("Bu ürünü güncelleme yetkiniz bulunmamaktadır.");
-        
-        var category = await _categoryRepository.GetByIdAsync(updateProductDto.CategoryId);
-        if (category == null)
-            throw new NotFoundException($"Id'si {updateProductDto.CategoryId} olan kategori bulunamadı.");
-        
-        _mapper.Map(updateProductDto, product);
-
-        await _productRepository.UpdateAsync(product);
-        await _productRepository.SaveChangesAsync();
-        return true;
+        var store = await GetStoreAsync(userId);
+        return mapper.Map<IEnumerable<ProductDto>>(await productRepository.GetBySellerIdAsync(store.Id));
     }
 
-    public async Task<bool> DeleteProductAsync(int userId, int id)
+    public async Task<ProductDto> CreateProductAsync(int userId, CreateProductDto dto)
     {
-        var product = await _productRepository.GetByIdAsync(id);
-        if (product is null) return false;
+        var store = await GetApprovedStoreAsync(userId);
 
-        if (product.SellerId != userId)
-            throw new ForbiddenException("Bu ürünü silme yetkiniz bulunmamaktadır.");
+        var product = new Product { Seller = store };
+        await ApplyAsync(product, dto);
 
-        await _productRepository.DeleteAsync(product);
-        await _productRepository.SaveChangesAsync();
-        return true;
+        await productRepository.AddAsync(product);
+        await productRepository.SaveChangesAsync();
+
+        return mapper.Map<ProductDto>(product);
     }
 
-    public async Task<IEnumerable<ProductDto>> GetProductsBySellerIdAsync(int sellerId)
+    public async Task<ProductDto> UpdateProductAsync(int userId, UpdateProductDto dto)
     {
-        var products = await _productRepository.GetBySellerIdAsync(sellerId);
-        return _mapper.Map<IEnumerable<ProductDto>>(products);
+        var store = await GetApprovedStoreAsync(userId);
+        var product = await GetOwnProductAsync(store, dto.Id);
+
+        await ApplyAsync(product, dto);
+
+        await productRepository.UpdateAsync(product);
+        await productRepository.SaveChangesAsync();
+
+        return mapper.Map<ProductDto>(product);
+    }
+
+    public async Task DeleteProductAsync(int userId, int id)
+    {
+        var store = await GetStoreAsync(userId);
+        var product = await GetOwnProductAsync(store, id);
+
+        await productRepository.DeleteAsync(product);
+
+        // silinen ürün kimsenin sepetinde kalmasın
+        foreach (var cartItem in await cartItemRepository.GetAllAsync(ci => ci.ProductId == id))
+            await cartItemRepository.DeleteAsync(cartItem);
+
+        await productRepository.SaveChangesAsync();
+    }
+
+    // formdan gelen alanları ürüne yazar; ekleme ve güncelleme aynı yolu kullanır
+    private async Task ApplyAsync(Product product, CreateProductDto dto)
+    {
+        product.Category = await categoryRepository.GetByIdAsync(dto.CategoryId)
+            ?? throw new NotFoundException("Seçilen kategori bulunamadı.");
+
+        product.Name = dto.Name.Trim();
+        product.Description = dto.Description?.Trim() ?? string.Empty;
+        product.Price = dto.Price;
+        product.Stock = dto.Stock;
+
+        product.Images.Clear();
+        foreach (var (url, index) in dto.ImageUrls.Select((url, index) => (url, index)))
+            product.Images.Add(new ProductImage { Url = url, DisplayOrder = index });
+
+        product.Tags.Clear();
+        foreach (var tag in await GetOrCreateTagsAsync(dto.Tags))
+            product.Tags.Add(tag);
+    }
+
+    private async Task<List<Tag>> GetOrCreateTagsAsync(IEnumerable<string> names)
+    {
+        var normalized = names
+            .Select(name => name.Trim().ToLower(Turkish))
+            .Where(name => name.Length > 0)
+            .Distinct()
+            .ToList();
+
+        var existing = (await tagRepository.GetAllAsync(t => normalized.Contains(t.Name))).ToList();
+
+        var created = normalized
+            .Except(existing.Select(t => t.Name))
+            .Select(name => new Tag { Name = name });
+
+        return [.. existing, .. created];
+    }
+
+    private async Task<Seller> GetStoreAsync(int userId)
+    {
+        return await sellerRepository.FirstOrDefaultAsync(s => s.UserId == userId)
+            ?? throw new ForbiddenException("Bu işlem için bir mağazanız olmalı.");
+    }
+
+    private async Task<Seller> GetApprovedStoreAsync(int userId)
+    {
+        var store = await GetStoreAsync(userId);
+
+        return store.Status == SellerStatus.Approved
+            ? store
+            : throw new ForbiddenException("Mağazanız onaylı değil, ürün ekleyip düzenleyemezsiniz.");
+    }
+
+    private async Task<Product> GetOwnProductAsync(Seller store, int productId)
+    {
+        var product = await productRepository.GetForEditAsync(productId)
+            ?? throw new NotFoundException("Ürün bulunamadı.");
+
+        // başka mağazanın ürününe id tahmin ederek erişmeyi engeller (IDOR)
+        return product.SellerId == store.Id
+            ? product
+            : throw new ForbiddenException("Bu ürün sizin mağazanıza ait değil.");
     }
 }

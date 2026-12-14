@@ -1,7 +1,10 @@
+using System.ComponentModel.DataAnnotations;
+using Entities.Enums;
+
 namespace Application.DTOs;
 
 public class UpdateSellerStatusDto
 {
-    public int UserId { get; set; }
-    public bool IsApproved { get; set; } 
+    [EnumDataType(typeof(SellerStatus), ErrorMessage = "Geçersiz mağaza durumu.")]
+    public SellerStatus Status { get; set; }
 }

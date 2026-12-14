@@ -9,7 +9,7 @@ namespace WebAPI.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Customer")]
+[Authorize(Roles = "Customer,Seller")]
 public class AddressesController : ControllerBase
 {
     private readonly IAddressService _addressService;

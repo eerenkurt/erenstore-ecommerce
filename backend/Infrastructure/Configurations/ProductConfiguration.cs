@@ -10,9 +10,9 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
     {
         builder.Property(p => p.Price).HasPrecision(18, 2);
 
-        // bir ürünün bir satıcısı olur, satıcı silinirse ürünleri de silinir
+        // bir ürünün bir mağazası olur, mağaza silinirse ürünleri de silinir
         builder.HasOne(p => p.Seller)
-            .WithMany()
+            .WithMany(s => s.Products)
             .HasForeignKey(p => p.SellerId)
             .OnDelete(DeleteBehavior.Cascade);
 
@@ -20,5 +20,10 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
             .WithMany()
             .HasForeignKey(p => p.CategoryId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        // çoka çok ilişki: aradaki ProductTag tablosunu EF kendisi yönetir
+        builder.HasMany(p => p.Tags)
+            .WithMany(t => t.Products)
+            .UsingEntity(join => join.ToTable("ProductTags"));
     }
 }

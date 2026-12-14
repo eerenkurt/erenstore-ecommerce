@@ -1,65 +1,47 @@
-using WebAPI.Extensions;
 using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
+using WebAPI.Extensions;
 
 namespace WebAPI.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[Authorize(Roles = "Customer")]
-public class CartController : ControllerBase
+[Authorize(Roles = "Customer,Seller")]
+public class CartController(ICartService cartService) : ControllerBase
 {
-    private readonly ICartService _cartService;
-
-    public CartController(ICartService cartService)
-    {
-        _cartService = cartService;
-    }
-
-    // GET: api/cart sepetimi getir
     [HttpGet]
     public async Task<IActionResult> GetCart()
     {
-        var customerId = User.GetUserId();
-        var cart = await _cartService.GetCartAsync(customerId);
-        return Ok(cart);
+        return Ok(await cartService.GetCartAsync(User.GetUserId()));
     }
 
-    // POST: api/cart sepete ürün ekle
     [HttpPost]
     public async Task<IActionResult> AddToCart([FromBody] AddToCartDto dto)
     {
-        var customerId = User.GetUserId();
-        await _cartService.AddToCartAsync(customerId, dto);
+        await cartService.AddToCartAsync(User.GetUserId(), dto);
         return Ok(new { message = "Ürün sepete eklendi." });
     }
 
-    // PUT: api/cart/{id} sepetteki bir satırın adedini güncelle
     [HttpPut("{id:int}")]
     public async Task<IActionResult> UpdateCartItem(int id, [FromBody] UpdateCartItemDto dto)
     {
-        var customerId = User.GetUserId();
-        var result = await _cartService.UpdateCartItemAsync(customerId, id, dto);
-
-        if (!result)
-            return NotFound(new { message = $"Id'si {id} olan sepet satırı bulunamadı." });
-
+        await cartService.UpdateCartItemAsync(User.GetUserId(), id, dto);
         return Ok(new { message = "Sepet güncellendi." });
     }
 
-    // DELETE: api/cart/{id} sepetten ürün çıkar
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> RemoveCartItem(int id)
     {
-        var customerId = User.GetUserId();
-        var result = await _cartService.RemoveCartItemAsync(customerId, id);
-
-        if (!result)
-            return NotFound(new { message = $"Id'si {id} olan sepet satırı bulunamadı." });
-
+        await cartService.RemoveCartItemAsync(User.GetUserId(), id);
         return Ok(new { message = "Ürün sepetten çıkarıldı." });
+    }
+
+    [HttpDelete]
+    public async Task<IActionResult> ClearCart()
+    {
+        await cartService.ClearCartAsync(User.GetUserId());
+        return Ok(new { message = "Sepet boşaltıldı." });
     }
 }

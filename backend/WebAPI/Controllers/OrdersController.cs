@@ -12,7 +12,7 @@ namespace WebAPI.Controllers;
 public class OrdersController(IOrderService orderService) : ControllerBase
 {
     [HttpPost]
-    [Authorize(Roles = "Customer")]
+    [Authorize(Roles = "Customer,Seller")]
     public async Task<IActionResult> CreateOrder([FromBody] CheckoutDto dto)
     {
         await orderService.CheckoutAsync(User.GetUserId(), dto);
@@ -20,7 +20,7 @@ public class OrdersController(IOrderService orderService) : ControllerBase
     }
 
     [HttpGet("my-orders")]
-    [Authorize(Roles = "Customer")]
+    [Authorize(Roles = "Customer,Seller")]
     public async Task<IActionResult> GetMyOrders()
     {
         return Ok(await orderService.GetOrdersByCustomerIdAsync(User.GetUserId()));

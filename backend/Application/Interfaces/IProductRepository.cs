@@ -1,11 +1,15 @@
+using Application.DTOs;
 using Entities.Models;
 
 namespace Application.Interfaces;
 
 public interface IProductRepository : IRepository<Product>
 {
+    // sadece satıştaki ürünler: silinmemiş, aktif, mağazası onaylı
+    Task<(IEnumerable<Product> Items, int TotalCount)> GetFilteredAsync(ProductFilterDto filter);
+    Task<Product?> GetOnSaleByIdAsync(int id);
+
+    // satıcının kendi listesi ve düzenleme ekranı için
     Task<IEnumerable<Product>> GetBySellerIdAsync(int sellerId);
-    Task<(IEnumerable<Product> Items, int TotalCount)> GetFilteredAsync(
-        string? searchTerm, int? categoryId, decimal? minPrice, decimal? maxPrice,
-        string? sortBy, int pageNumber, int pageSize);
+    Task<Product?> GetForEditAsync(int id);
 }

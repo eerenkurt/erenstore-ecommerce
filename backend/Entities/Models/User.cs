@@ -13,8 +13,8 @@ public class User : BaseModel
     public UserTypes UserType { get; set; }
     public bool IsActive { get; set; } = true;
 
-    public string? StoreName { get; set; }
-    public SellerStatus? SellerStatus { get; set; }
+    // sadece satıcılık başvurusu yapmış kullanıcılarda dolu
+    public Seller? Seller { get; set; }
 
     // aşağıdaki kod ve token'ların kendisi değil, hash'i saklanır
     public bool IsEmailConfirmed { get; set; }

@@ -1,108 +1,60 @@
-using WebAPI.Extensions;
 using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
+using WebAPI.Extensions;
 
-namespace ErenStore.WebAPI.Controllers
+namespace WebAPI.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class ProductsController(IProductService productService) : ControllerBase
 {
-    [Route("api/[controller]")]
-    [ApiController]
-    public class ProductsController : ControllerBase
+    [HttpGet]
+    public async Task<IActionResult> GetAll([FromQuery] ProductFilterDto filter)
     {
-        private readonly IProductService _productService;
+        return Ok(await productService.GetProductsAsync(filter));
+    }
 
-        public ProductsController(IProductService productService)
-        {
-            _productService = productService;
-        }
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetById(int id)
+    {
+        return Ok(await productService.GetProductByIdAsync(id));
+    }
 
-        // 1. HERKESE AÇIK: Tüm Ürünleri Listele
-        // GET: api/products
-        [HttpGet]
-        public async Task<IActionResult> GetAll([FromQuery] ProductFilterDto filter)
-        {
-            var result = await _productService.GetProductsAsync(filter);
-            return Ok(result);
-        }
+    [HttpGet("tags")]
+    public async Task<IActionResult> GetTags()
+    {
+        return Ok(await productService.GetTagsAsync());
+    }
 
-        // 2. HERKESE AÇIK: ID'ye Göre Ürün Detayı Getir
-        // GET: api/products/{id}
-        [HttpGet("{id:int}")] // Projedeki ID tipine göre int veya long yapabilirsin
-        public async Task<IActionResult> GetById(int id)
-        {
-            var product = await _productService.GetProductByIdAsync(id);
-            if (product == null)
-                return NotFound(new { message = $"ID'si {id} olan ürün bulunamadı." });
+    [HttpGet("my-products")]
+    [Authorize(Roles = "Seller")]
+    public async Task<IActionResult> GetMyProducts()
+    {
+        return Ok(await productService.GetMyProductsAsync(User.GetUserId()));
+    }
 
-            return Ok(product);
-        }
+    [HttpPost]
+    [Authorize(Roles = "Seller")]
+    public async Task<IActionResult> Create([FromBody] CreateProductDto dto)
+    {
+        var product = await productService.CreateProductAsync(User.GetUserId(), dto);
+        return CreatedAtAction(nameof(GetById), new { id = product.Id }, product);
+    }
 
-        // 3. SATICIYA ÖZEL: Yeni Ürün Ekle
-        // POST: api/products
-        [Authorize(Roles = "Seller")]
-        [HttpPost]
-        public async Task<IActionResult> Create([FromBody] CreateProductDto dto)
-        {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
+    [HttpPut]
+    [Authorize(Roles = "Seller")]
+    public async Task<IActionResult> Update([FromBody] UpdateProductDto dto)
+    {
+        return Ok(await productService.UpdateProductAsync(User.GetUserId(), dto));
+    }
 
-            var userId = User.GetUserId();
-            
-            // Ürünü ekleyen satıcının ID'sini token'dan güvenli bir şekilde alıp servise veriyoruz
-            var createdProduct = await _productService.CreateProductAsync(userId, dto);
-            
-            return StatusCode(201, new { 
-                message = "Ürün başarıyla oluşturuldu ve kataloğa eklendi.", 
-                data = createdProduct 
-            });
-        }
-
-        // 4. SATICIYA ÖZEL: Ürün Güncelle (IDOR Korumalı)
-        // PUT: api/products
-        [Authorize(Roles = "Seller")]
-        [HttpPut]
-        public async Task<IActionResult> Update([FromBody] UpdateProductDto dto)
-        {
-            if (!ModelState.IsValid)
-                return BadRequest(ModelState);
-
-            var userId = User.GetUserId();
-            
-            // IDOR Koruması: Servis katmanı, bu userId'nin bu ürüne yetkisi var mı diye kontrol edecek
-            var result = await _productService.UpdateProductAsync(userId, dto);
-            if (!result)
-                return NotFound(new { message = "Güncellenmek istenen ürün bulunamadı veya bu işlem için yetkiniz yok." });
-
-            return Ok(new { message = "Ürün başarıyla güncellendi." });
-        }
-
-        // 5. SATICIYA ÖZEL: Ürün Sil (Soft-Delete & IDOR Korumalı)
-        // DELETE: api/products/{id}
-        [Authorize(Roles = "Seller")]
-        [HttpDelete("{id:int}")]
-        public async Task<IActionResult> Delete(int id)
-        {
-            var userId = User.GetUserId();
-            
-            // IDOR Koruması: Sadece ürünü yükleyen satıcı silebilir (veya admin)
-            var result = await _productService.DeleteProductAsync(userId, id);
-            if (!result)
-                return NotFound(new { message = "Silinmek istenen ürün bulunamadı veya bu işlem için yetkiniz yok." });
-
-            return Ok(new { message = "Ürün başarıyla silindi." });
-        }
-
-        // 6. SATICIYA ÖZEL: Sadece Giriş Yapan Satıcının Kendi Ürünlerini Listele
-        // GET: api/products/my-products
-        [Authorize(Roles = "Seller")]
-        [HttpGet("my-products")]
-        public async Task<IActionResult> GetMyProducts()
-        {
-            var userId = User.GetUserId();
-            var products = await _productService.GetProductsBySellerIdAsync(userId);
-            return Ok(products);
-        }
+    [HttpDelete("{id:int}")]
+    [Authorize(Roles = "Seller")]
+    public async Task<IActionResult> Delete(int id)
+    {
+        await productService.DeleteProductAsync(User.GetUserId(), id);
+        return Ok(new { message = "Ürün silindi." });
     }
 }

@@ -6,28 +6,17 @@ using Entities.Models;
 
 namespace Application.Services;
 
-public class CartManager : ICartService
+public class CartManager(
+    IRepository<CartItem> cartItemRepository,
+    IRepository<Product> productRepository,
+    IMapper mapper) : ICartService
 {
-    private readonly IRepository<CartItem> _cartItemRepository;
-    private readonly IProductRepository _productRepository;
-    private readonly IMapper _mapper;
-
-    public CartManager(IRepository<CartItem> cartItemRepository, IProductRepository productRepository, IMapper mapper)
-    {
-        _cartItemRepository = cartItemRepository;
-        _productRepository = productRepository;
-        _mapper = mapper;
-    }
-
-    // sepeti ürün bilgisiyle birlikte getiriyoruz
     public async Task<CartDto> GetCartAsync(int customerId)
     {
-        var items = await _cartItemRepository.GetAllAsync(
-            ci => ci.CustomerId == customerId,
-            "Product"
-        );
+        var items = await cartItemRepository.GetAllAsync(
+            ci => ci.CustomerId == customerId, "Product.Seller.User", "Product.Images");
 
-        var itemDtos = _mapper.Map<List<CartItemDto>>(items);
+        var itemDtos = mapper.Map<List<CartItemDto>>(items.OrderBy(ci => ci.Id));
 
         return new CartDto
         {
@@ -38,67 +27,74 @@ public class CartManager : ICartService
 
     public async Task AddToCartAsync(int customerId, AddToCartDto dto)
     {
-        var product = await _productRepository.GetByIdAsync(dto.ProductId);
-        if (product == null)
-            throw new NotFoundException($"Id'si {dto.ProductId} olan ürün bulunamadı.");
+        var product = await productRepository.GetByIdAsync(dto.ProductId, "Seller.User");
 
-        // stok kontrolü 
-        if (product.Stock < dto.Quantity)
-            throw new BusinessRuleException($"'{product.Name}' ürünü için yetersiz stok! Kalan stok: {product.Stock}");
+        if (product == null || !product.IsOnSale())
+            throw new NotFoundException("Ürün bulunamadı veya satıştan kaldırıldı.");
 
-        // müşterinin bu üründen sepette zaten bir satırı var mı diye bakıyoruz
-        var existingItems = await _cartItemRepository.GetAllAsync(
-            ci => ci.CustomerId == customerId && ci.ProductId == dto.ProductId
-        );
-        var existingItem = existingItems.FirstOrDefault();
+        if (product.Seller.UserId == customerId)
+            throw new BusinessRuleException("Kendi mağazanızın ürününü satın alamazsınız.");
 
-        if (existingItem != null)
+        var cartItem = await cartItemRepository.FirstOrDefaultAsync(
+            ci => ci.CustomerId == customerId && ci.ProductId == dto.ProductId);
+
+        var quantity = (cartItem?.Quantity ?? 0) + dto.Quantity;
+        EnsureStock(product, quantity);
+
+        // ürün sepette varsa yeni satır açılmaz, adedi artar
+        if (cartItem != null)
         {
-            // varsa adedini artırıyoruz
-            existingItem.Quantity += dto.Quantity;
-            await _cartItemRepository.UpdateAsync(existingItem);
+            cartItem.Quantity = quantity;
+            await cartItemRepository.UpdateAsync(cartItem);
         }
         else
         {
-            // yoksa yeni satır oluşturuyoruz
-            var cartItem = new CartItem
+            await cartItemRepository.AddAsync(new CartItem
             {
                 CustomerId = customerId,
                 ProductId = dto.ProductId,
-                Quantity = dto.Quantity
-            };
-            await _cartItemRepository.AddAsync(cartItem);
+                Quantity = quantity
+            });
         }
 
-        await _cartItemRepository.SaveChangesAsync();
+        await cartItemRepository.SaveChangesAsync();
     }
 
-    public async Task<bool> UpdateCartItemAsync(int customerId, int cartItemId, UpdateCartItemDto dto)
+    public async Task UpdateCartItemAsync(int customerId, int cartItemId, UpdateCartItemDto dto)
     {
-        var cartItem = await _cartItemRepository.GetByIdAsync(cartItemId);
-        if (cartItem == null) return false;
-
-        // bu satır gerçekten bu müşteriye mi ait
-        if (cartItem.CustomerId != customerId)
-            throw new ForbiddenException("Bu sepet satırını güncelleme yetkiniz bulunmamaktadır.");
+        var cartItem = await GetOwnItemAsync(customerId, cartItemId);
+        EnsureStock(cartItem.Product, dto.Quantity);
 
         cartItem.Quantity = dto.Quantity;
 
-        await _cartItemRepository.UpdateAsync(cartItem);
-        await _cartItemRepository.SaveChangesAsync();
-        return true;
+        await cartItemRepository.UpdateAsync(cartItem);
+        await cartItemRepository.SaveChangesAsync();
     }
 
-    public async Task<bool> RemoveCartItemAsync(int customerId, int cartItemId)
+    public async Task RemoveCartItemAsync(int customerId, int cartItemId)
     {
-        var cartItem = await _cartItemRepository.GetByIdAsync(cartItemId);
-        if (cartItem == null) return false;
+        await cartItemRepository.DeleteAsync(await GetOwnItemAsync(customerId, cartItemId));
+        await cartItemRepository.SaveChangesAsync();
+    }
 
-        if (cartItem.CustomerId != customerId)
-            throw new ForbiddenException("Bu sepet satırını silme yetkiniz bulunmamaktadır.");
+    public async Task ClearCartAsync(int customerId)
+    {
+        foreach (var item in await cartItemRepository.GetAllAsync(ci => ci.CustomerId == customerId))
+            await cartItemRepository.DeleteAsync(item);
 
-        await _cartItemRepository.DeleteAsync(cartItem); // GenericRepository zaten soft-delete yapıyor (IsDeleted = true)
-        await _cartItemRepository.SaveChangesAsync();
-        return true;
+        await cartItemRepository.SaveChangesAsync();
+    }
+
+    private async Task<CartItem> GetOwnItemAsync(int customerId, int cartItemId)
+    {
+        return await cartItemRepository.FirstOrDefaultAsync(
+                ci => ci.Id == cartItemId && ci.CustomerId == customerId, "Product")
+            ?? throw new NotFoundException("Sepet satırı bulunamadı.");
+    }
+
+    private static void EnsureStock(Product product, int quantity)
+    {
+        if (product.Stock < quantity)
+            throw new BusinessRuleException($"'{product.Name}' için yeterli stok yok. Kalan stok: {product.Stock}");
     }
 }
