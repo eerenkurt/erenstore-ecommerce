@@ -2,6 +2,7 @@ using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using WebAPI.Extensions;
 
 namespace WebAPI.Controllers;
@@ -11,6 +12,7 @@ namespace WebAPI.Controllers;
 public class AuthController(IAuthService authService) : ControllerBase
 {
     [HttpPost("register")]
+    [EnableRateLimiting(RateLimiting.AuthPolicy)]
     public async Task<IActionResult> Register([FromBody] RegisterDto dto)
     {
         await authService.RegisterAsync(dto);
@@ -18,6 +20,7 @@ public class AuthController(IAuthService authService) : ControllerBase
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting(RateLimiting.AuthPolicy)]
     public async Task<IActionResult> Login([FromBody] LoginDto dto)
     {
         var ipAddress = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "-";
@@ -39,12 +42,14 @@ public class AuthController(IAuthService authService) : ControllerBase
     }
 
     [HttpPost("verify-email")]
+    [EnableRateLimiting(RateLimiting.AuthPolicy)]
     public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailDto dto)
     {
         return Ok(await authService.VerifyEmailAsync(dto));
     }
 
     [HttpPost("resend-verification")]
+    [EnableRateLimiting(RateLimiting.AuthPolicy)]
     public async Task<IActionResult> ResendVerification([FromBody] EmailRequestDto dto)
     {
         await authService.ResendVerificationAsync(dto.Email);
@@ -52,6 +57,7 @@ public class AuthController(IAuthService authService) : ControllerBase
     }
 
     [HttpPost("forgot-password")]
+    [EnableRateLimiting(RateLimiting.AuthPolicy)]
     public async Task<IActionResult> ForgotPassword([FromBody] EmailRequestDto dto)
     {
         await authService.ForgotPasswordAsync(dto.Email);
@@ -59,6 +65,7 @@ public class AuthController(IAuthService authService) : ControllerBase
     }
 
     [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimiting.AuthPolicy)]
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
     {
         await authService.ResetPasswordAsync(dto);

@@ -4,6 +4,7 @@ using Application.Interfaces;
 using Entities.Models;
 using Infrastructure.Context;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Infrastructure.Repositories;
 
@@ -90,6 +91,11 @@ public class GenericRepository<T>(AppDbContext context) : IRepository<T> where T
         catch (DbUpdateConcurrencyException)
         {
             throw new ConflictException("Kayıt az önce değişti. Lütfen sayfayı yenileyip tekrar deneyin.");
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // aynı anda gelen iki istek (çift tıklama gibi) aynı kaydı eklemeye çalışmış
+            throw new ConflictException("Bu kayıt zaten var.");
         }
     }
 

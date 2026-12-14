@@ -8,6 +8,7 @@ builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApplicationServices();
 builder.Services.AddJwtAuthentication(builder.Configuration);
 builder.Services.AddCorsPolicy(builder.Configuration);
+builder.Services.AddIpRateLimiting();
 builder.Services.AddApiControllers();
 builder.Services.AddSwagger();
 
@@ -26,6 +27,7 @@ else
 }
 
 app.UseCors(ServiceRegistration.CorsPolicy);
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 

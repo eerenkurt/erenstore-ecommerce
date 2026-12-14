@@ -6,6 +6,7 @@ using Application.Interfaces;
 using AutoMapper;
 using Entities.Enums;
 using Entities.Models;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace Application.Services;
 
@@ -16,6 +17,7 @@ public class ProductManager(
     IRepository<Tag> tagRepository,
     IRepository<CartItem> cartItemRepository,
     IAuditLogService auditLog,
+    IMemoryCache cache,
     IMapper mapper) : IProductService
 {
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
@@ -43,8 +45,12 @@ public class ProductManager(
 
     public async Task<IEnumerable<string>> GetTagsAsync()
     {
-        var tags = await tagRepository.GetAllAsync(t => t.Products.Any(p => !p.IsDeleted));
-        return tags.Select(t => t.Name).Order(StringComparer.Create(Turkish, ignoreCase: true)).ToList();
+        return await cache.GetOrCreateAsync(CacheKeys.Tags, async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = CacheKeys.Lifetime;
+            var tags = await tagRepository.GetAllAsync(t => t.Products.Any(p => !p.IsDeleted));
+            return tags.Select(t => t.Name).Order(StringComparer.Create(Turkish, ignoreCase: true)).ToList();
+        }) ?? [];
     }
 
     public async Task<IEnumerable<ProductDto>> GetMyProductsAsync(int userId)
@@ -62,6 +68,7 @@ public class ProductManager(
 
         await productRepository.AddAsync(product);
         await productRepository.SaveChangesAsync();
+        cache.Remove(CacheKeys.Tags);
         await auditLog.LogAsync(userId, AuditActions.ProductCreated, nameof(Product), product.Id, product.Name);
 
         return mapper.Map<ProductDto>(product);
@@ -76,6 +83,7 @@ public class ProductManager(
 
         await productRepository.UpdateAsync(product);
         await productRepository.SaveChangesAsync();
+        cache.Remove(CacheKeys.Tags);
         await auditLog.LogAsync(userId, AuditActions.ProductUpdated, nameof(Product), product.Id, product.Name);
 
         return mapper.Map<ProductDto>(product);
@@ -93,6 +101,7 @@ public class ProductManager(
             await cartItemRepository.DeleteAsync(cartItem);
 
         await productRepository.SaveChangesAsync();
+        cache.Remove(CacheKeys.Tags);
         await auditLog.LogAsync(userId, AuditActions.ProductDeleted, nameof(Product), id, product.Name);
     }
 
