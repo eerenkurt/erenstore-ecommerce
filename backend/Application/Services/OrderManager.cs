@@ -1,9 +1,9 @@
-// Application/Services/OrderManager.cs
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
+using AutoMapper;
 using Entities.Enums;
 using Entities.Models;
-using AutoMapper;
 
 namespace Application.Services;
 
@@ -32,7 +32,7 @@ public class OrderManager : IOrderService
         );
 
         if (cartItems == null || !cartItems.Any())
-            throw new InvalidOperationException("Sipariş vermek için sepetinizde en az bir ürün olmalıdır.");
+            throw new BusinessRuleException("Sipariş vermek için sepetinizde en az bir ürün olmalıdır.");
 
         // --- Adresi çözümle ---
         string recipientName, phoneNumber, city, district, addressLine;
@@ -42,10 +42,10 @@ public class OrderManager : IOrderService
         {
             var savedAddress = await _addressRepository.GetByIdAsync(dto.AddressId.Value);
             if (savedAddress == null)
-                throw new KeyNotFoundException($"Id'si {dto.AddressId} olan adres bulunamadı.");
+                throw new NotFoundException($"Id'si {dto.AddressId} olan adres bulunamadı.");
 
             if (savedAddress.CustomerId != customerId)
-                throw new UnauthorizedAccessException("Bu adresi kullanma yetkiniz bulunmamaktadır.");
+                throw new ForbiddenException("Bu adresi kullanma yetkiniz bulunmamaktadır.");
 
             recipientName = savedAddress.RecipientName;
             phoneNumber = savedAddress.PhoneNumber;
@@ -59,7 +59,7 @@ public class OrderManager : IOrderService
             if (string.IsNullOrWhiteSpace(dto.RecipientName) || string.IsNullOrWhiteSpace(dto.PhoneNumber) ||
                 string.IsNullOrWhiteSpace(dto.City) || string.IsNullOrWhiteSpace(dto.District) ||
                 string.IsNullOrWhiteSpace(dto.AddressLine))
-                throw new InvalidOperationException("Teslimat adresi bilgileri eksik.");
+                throw new BusinessRuleException("Teslimat adresi bilgileri eksik.");
 
             recipientName = dto.RecipientName!;
             phoneNumber = dto.PhoneNumber!;
@@ -89,7 +89,7 @@ public class OrderManager : IOrderService
 
         // --- Ödemeyi simüle et ---
         if (!IsPaymentValid(dto))
-            throw new InvalidOperationException("Ödeme başarısız: kart bilgileri geçersiz.");
+            throw new BusinessRuleException("Ödeme başarısız: kart bilgileri geçersiz.");
 
         // --- Siparişi oluştur ---
         var order = new Order
@@ -113,7 +113,7 @@ public class OrderManager : IOrderService
             var product = cartItem.Product;
 
             if (product.Stock < cartItem.Quantity)
-                throw new InvalidOperationException($"'{product.Name}' ürünü için yetersiz stok! Kalan stok: {product.Stock}");
+                throw new BusinessRuleException($"'{product.Name}' ürünü için yetersiz stok! Kalan stok: {product.Stock}");
 
             product.Stock -= cartItem.Quantity;
             await _productRepository.UpdateAsync(product);
@@ -183,7 +183,7 @@ public class OrderManager : IOrderService
 
         if (order == null)
         {
-            throw new KeyNotFoundException($"ID'si {orderId} olan sipariş bulunamadı.");
+            throw new NotFoundException($"ID'si {orderId} olan sipariş bulunamadı.");
         }
 
         order.Status = updateDto.Status;

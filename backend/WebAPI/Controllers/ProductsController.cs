@@ -1,3 +1,4 @@
+using WebAPI.Extensions;
 using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -47,7 +48,7 @@ namespace ErenStore.WebAPI.Controllers
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);
 
-            var userId = GetUserIdFromToken();
+            var userId = User.GetUserId();
             
             // Ürünü ekleyen satıcının ID'sini token'dan güvenli bir şekilde alıp servise veriyoruz
             var createdProduct = await _productService.CreateProductAsync(userId, dto);
@@ -67,7 +68,7 @@ namespace ErenStore.WebAPI.Controllers
             if (!ModelState.IsValid)
                 return BadRequest(ModelState);
 
-            var userId = GetUserIdFromToken();
+            var userId = User.GetUserId();
             
             // IDOR Koruması: Servis katmanı, bu userId'nin bu ürüne yetkisi var mı diye kontrol edecek
             var result = await _productService.UpdateProductAsync(userId, dto);
@@ -83,7 +84,7 @@ namespace ErenStore.WebAPI.Controllers
         [HttpDelete("{id:int}")]
         public async Task<IActionResult> Delete(int id)
         {
-            var userId = GetUserIdFromToken();
+            var userId = User.GetUserId();
             
             // IDOR Koruması: Sadece ürünü yükleyen satıcı silebilir (veya admin)
             var result = await _productService.DeleteProductAsync(userId, id);
@@ -99,23 +100,9 @@ namespace ErenStore.WebAPI.Controllers
         [HttpGet("my-products")]
         public async Task<IActionResult> GetMyProducts()
         {
-            var userId = GetUserIdFromToken();
+            var userId = User.GetUserId();
             var products = await _productService.GetProductsBySellerIdAsync(userId);
             return Ok(products);
-        }
-
-        // JWT Token'dan Güvenli Şekilde NameIdentifier (UserId) Çeken Yardımcı Metot
-        private int GetUserIdFromToken()
-        {
-            // HttpContext.User, istek atan kişinin çözülmüş token bilgilerini tutar
-            var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-    
-            if (userIdClaim == null)
-            {
-                throw new UnauthorizedAccessException("Token geçersiz veya User ID bulunamadı.");
-            }
-    
-            return int.Parse(userIdClaim.Value);
         }
     }
 }

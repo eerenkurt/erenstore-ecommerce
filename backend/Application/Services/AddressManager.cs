@@ -1,4 +1,5 @@
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
 using AutoMapper;
 using Entities.Models;
@@ -39,7 +40,7 @@ public class AddressManager : IAddressService
         if (address == null) return false;
 
         if (address.CustomerId != customerId)
-            throw new UnauthorizedAccessException("Bu adresi silme yetkiniz bulunmamaktadır.");
+            throw new ForbiddenException("Bu adresi silme yetkiniz bulunmamaktadır.");
 
         await _addressRepository.DeleteAsync(address);
         await _addressRepository.SaveChangesAsync();

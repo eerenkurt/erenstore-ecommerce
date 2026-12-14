@@ -1,58 +1,45 @@
-using System.Net;
-using System.Text.Json;
+using Application.Exceptions;
 
 namespace WebAPI.Middlewares;
 
-public class ExceptionHandlingMiddleware
+// uygulamanın herhangi bir yerinde fırlayan hatayı tek tip JSON cevaba çevirir
+public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger)
 {
-    private readonly RequestDelegate _next;
-    private readonly ILogger<ExceptionHandlingMiddleware> _logger;
-
-    public ExceptionHandlingMiddleware(RequestDelegate next, ILogger<ExceptionHandlingMiddleware> logger)
-    {
-        _next = next;
-        _logger = logger;
-    }
-
     public async Task InvokeAsync(HttpContext context)
     {
         try
         {
-            // isteğin normal akışına devam etmesini sağlar
-            await _next(context);
+            await next(context);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!context.Response.HasStarted)
         {
-            // uygulamanın herhangi bir yerinde hata fırlarsa direkt buraya düşer
-            _logger.LogError(ex, "Bir hata oluştu: {Message}", ex.Message);
             await HandleExceptionAsync(context, ex);
         }
     }
 
-    private static Task HandleExceptionAsync(HttpContext context, Exception exception)
+    private async Task HandleExceptionAsync(HttpContext context, Exception exception)
     {
-        context.Response.ContentType = "application/json";
-        
-        // hatanın türüne göre HTTP durum kodunu belirliyoruz
-        var statusCode = exception switch
+        var (statusCode, code) = exception switch
         {
-            UnauthorizedAccessException => HttpStatusCode.Unauthorized, // 401
-            KeyNotFoundException => HttpStatusCode.NotFound,             // 404
-            InvalidOperationException => HttpStatusCode.BadRequest,      // 400
-            _ => HttpStatusCode.InternalServerError                      // diğer her şey için 500
+            UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
+            EmailNotConfirmedException => (StatusCodes.Status403Forbidden, "EmailNotConfirmed"),
+            ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden"),
+            NotFoundException => (StatusCodes.Status404NotFound, "NotFound"),
+            ConflictException => (StatusCodes.Status409Conflict, "Conflict"),
+            BusinessRuleException => (StatusCodes.Status422UnprocessableEntity, "BusinessRule"),
+            _ => (StatusCodes.Status500InternalServerError, "UnexpectedError")
         };
 
-        context.Response.StatusCode = (int)statusCode;
+        var message = exception.Message;
 
-        // dışarıya döneceğimiz temiz ve profesyonel hata paketi
-        var response = new
+        if (statusCode == StatusCodes.Status500InternalServerError)
         {
-            statusCode = context.Response.StatusCode,
-            message = exception.Message, // bizim fırlattığımız mesaj buraya gelir
-            detailed = exception.InnerException?.Message // varsa iç hata mesajı
-        };
+            // beklenmeyen hatanın ayrıntısı loga yazılır, dışarıya sızdırılmaz
+            logger.LogError(exception, "Beklenmeyen hata: {Path}", context.Request.Path);
+            message = "Beklenmeyen bir hata oluştu. Lütfen daha sonra tekrar deneyin.";
+        }
 
-        var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-        return context.Response.WriteAsync(JsonSerializer.Serialize(response, jsonOptions));
+        context.Response.StatusCode = statusCode;
+        await context.Response.WriteAsJsonAsync(new { code, message });
     }
 }

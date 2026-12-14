@@ -1,4 +1,5 @@
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
 using AutoMapper;
 using Entities.Models;
@@ -39,11 +40,11 @@ public class CartManager : ICartService
     {
         var product = await _productRepository.GetByIdAsync(dto.ProductId);
         if (product == null)
-            throw new KeyNotFoundException($"Id'si {dto.ProductId} olan ürün bulunamadı.");
+            throw new NotFoundException($"Id'si {dto.ProductId} olan ürün bulunamadı.");
 
         // stok kontrolü 
         if (product.Stock < dto.Quantity)
-            throw new InvalidOperationException($"'{product.Name}' ürünü için yetersiz stok! Kalan stok: {product.Stock}");
+            throw new BusinessRuleException($"'{product.Name}' ürünü için yetersiz stok! Kalan stok: {product.Stock}");
 
         // müşterinin bu üründen sepette zaten bir satırı var mı diye bakıyoruz
         var existingItems = await _cartItemRepository.GetAllAsync(
@@ -79,7 +80,7 @@ public class CartManager : ICartService
 
         // bu satır gerçekten bu müşteriye mi ait
         if (cartItem.CustomerId != customerId)
-            throw new UnauthorizedAccessException("Bu sepet satırını güncelleme yetkiniz bulunmamaktadır.");
+            throw new ForbiddenException("Bu sepet satırını güncelleme yetkiniz bulunmamaktadır.");
 
         cartItem.Quantity = dto.Quantity;
 
@@ -94,7 +95,7 @@ public class CartManager : ICartService
         if (cartItem == null) return false;
 
         if (cartItem.CustomerId != customerId)
-            throw new UnauthorizedAccessException("Bu sepet satırını silme yetkiniz bulunmamaktadır.");
+            throw new ForbiddenException("Bu sepet satırını silme yetkiniz bulunmamaktadır.");
 
         await _cartItemRepository.DeleteAsync(cartItem); // GenericRepository zaten soft-delete yapıyor (IsDeleted = true)
         await _cartItemRepository.SaveChangesAsync();

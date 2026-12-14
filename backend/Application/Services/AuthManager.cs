@@ -1,8 +1,8 @@
 using Application.DTOs;
 using Application.Interfaces;
+using AutoMapper;
 using Entities.Enums;
 using Entities.Models;
-using AutoMapper;
 
 namespace Application.Services;
 

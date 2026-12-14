@@ -1,3 +1,4 @@
+using WebAPI.Extensions;
 using Application.DTOs;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -21,7 +22,7 @@ public class AddressesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetMyAddresses()
     {
-        var customerId = GetUserIdFromToken();
+        var customerId = User.GetUserId();
         var addresses = await _addressService.GetMyAddressesAsync(customerId);
         return Ok(addresses);
     }
@@ -29,7 +30,7 @@ public class AddressesController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateAddressDto dto)
     {
-        var customerId = GetUserIdFromToken();
+        var customerId = User.GetUserId();
         var address = await _addressService.CreateAsync(customerId, dto);
         return StatusCode(201, address);
     }
@@ -37,21 +38,12 @@ public class AddressesController : ControllerBase
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
-        var customerId = GetUserIdFromToken();
+        var customerId = User.GetUserId();
         var result = await _addressService.DeleteAsync(customerId, id);
 
         if (!result)
             return NotFound(new { message = $"Id'si {id} olan adres bulunamadı." });
 
         return Ok(new { message = "Adres silindi." });
-    }
-
-    private int GetUserIdFromToken()
-    {
-        var userIdClaim = User.FindFirst(ClaimTypes.NameIdentifier);
-        if (userIdClaim == null)
-            throw new UnauthorizedAccessException("Token geçersiz veya User ID bulunamadı.");
-
-        return int.Parse(userIdClaim.Value);
     }
 }

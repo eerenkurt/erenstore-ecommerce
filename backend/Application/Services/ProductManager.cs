@@ -1,4 +1,5 @@
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
 using AutoMapper;
 using Entities.Models;
@@ -48,19 +49,19 @@ public class ProductManager : IProductService
         // önce null kontrolü
         if (seller == null)
         {
-            throw new KeyNotFoundException($"Veritabanında Id'si {userId} olan bir satıcı bulunamadı! Lütfen güncel bir token ile istek attığınızdan emin olun.");
+            throw new NotFoundException($"Veritabanında Id'si {userId} olan bir satıcı bulunamadı! Lütfen güncel bir token ile istek attığınızdan emin olun.");
         }
 
         // nesnenin varlığından emin olduktan sonra mülklerini kontrol edebiliriz
         if (seller.UserType == Entities.Enums.UserTypes.Seller && 
             seller.SellerStatus != Entities.Enums.SellerStatus.Approved)
         {
-            throw new InvalidOperationException("Ürün ekleyebilmek için mağazanızın Admin tarafından onaylanması gerekmektedir.");
+            throw new BusinessRuleException("Ürün ekleyebilmek için mağazanızın Admin tarafından onaylanması gerekmektedir.");
         }
         
         var category = await _categoryRepository.GetByIdAsync(createProductDto.CategoryId);
         if (category == null)
-            throw new KeyNotFoundException($"Id'si {createProductDto.CategoryId} olan kategori bulunamadı.");
+            throw new NotFoundException($"Id'si {createProductDto.CategoryId} olan kategori bulunamadı.");
 
         var product = _mapper.Map<Product>(createProductDto);
         product.SellerId = userId;
@@ -86,11 +87,11 @@ public class ProductManager : IProductService
         if (product is null) return false;
 
         if (product.SellerId != userId)
-            throw new UnauthorizedAccessException("Bu ürünü güncelleme yetkiniz bulunmamaktadır.");
+            throw new ForbiddenException("Bu ürünü güncelleme yetkiniz bulunmamaktadır.");
         
         var category = await _categoryRepository.GetByIdAsync(updateProductDto.CategoryId);
         if (category == null)
-            throw new KeyNotFoundException($"Id'si {updateProductDto.CategoryId} olan kategori bulunamadı.");
+            throw new NotFoundException($"Id'si {updateProductDto.CategoryId} olan kategori bulunamadı.");
         
         _mapper.Map(updateProductDto, product);
 
@@ -105,7 +106,7 @@ public class ProductManager : IProductService
         if (product is null) return false;
 
         if (product.SellerId != userId)
-            throw new UnauthorizedAccessException("Bu ürünü silme yetkiniz bulunmamaktadır.");
+            throw new ForbiddenException("Bu ürünü silme yetkiniz bulunmamaktadır.");
 
         await _productRepository.DeleteAsync(product);
         await _productRepository.SaveChangesAsync();

@@ -1,4 +1,3 @@
-// Application/Services/CategoryManager.cs
 using Application.DTOs;
 using Application.Interfaces;
 using AutoMapper;
