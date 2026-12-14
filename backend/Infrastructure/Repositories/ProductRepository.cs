@@ -20,7 +20,9 @@ public class ProductRepository(AppDbContext context) : GenericRepository<Product
 
         if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
         {
-            var pattern = $"%{filter.SearchTerm.Trim()}%";
+            // % ve _ arama metninde joker sayılmasın
+            var term = filter.SearchTerm.Trim().Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_");
+            var pattern = $"%{term}%";
             query = query.Where(p =>
                 EF.Functions.ILike(p.Name, pattern) ||
                 EF.Functions.ILike(p.Description, pattern) ||
