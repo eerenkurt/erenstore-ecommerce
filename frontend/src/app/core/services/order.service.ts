@@ -1,26 +1,38 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../config/api.config';
-import { Order, CheckoutRequest } from '../models/order.model';
+import { PagedResult, PageRequest } from '../models/common.model';
+import { CheckoutRequest, Order, OrderStatus } from '../models/order.model';
+import { toParams } from '../utils/to-params';
 
 @Injectable({ providedIn: 'root' })
 export class OrderService {
-  constructor(private http: HttpClient) {}
+  private http = inject(HttpClient);
+  private url = `${API_BASE_URL}/orders`;
 
-  placeOrder(req: CheckoutRequest): Observable<{ message: string }> {
-    return this.http.post<{ message: string }>(`${API_BASE_URL}/orders`, req);
+  placeOrder(request: CheckoutRequest): Observable<{ orderId: number; message: string }> {
+    return this.http.post<{ orderId: number; message: string }>(this.url, request);
   }
 
-  getMyOrders(): Observable<Order[]> {
-    return this.http.get<Order[]>(`${API_BASE_URL}/orders/my-orders`);
+  getMine(): Observable<Order[]> {
+    return this.http.get<Order[]>(`${this.url}/my-orders`);
   }
 
-  getAllOrders(): Observable<Order[]> {
-    return this.http.get<Order[]>(`${API_BASE_URL}/orders/all-orders`);
+  // yalnızca giriş yapan satıcının kalemlerini içerir
+  getForSeller(): Observable<Order[]> {
+    return this.http.get<Order[]>(`${this.url}/seller-orders`);
   }
 
-  updateOrderStatus(id: number, status: number): Observable<any> {
-    return this.http.put(`${API_BASE_URL}/orders/${id}/status`, { status });
+  getAll(request: PageRequest): Observable<PagedResult<Order>> {
+    return this.http.get<PagedResult<Order>>(`${this.url}/all-orders`, { params: toParams(request) });
+  }
+
+  updateItemStatus(itemId: number, status: OrderStatus): Observable<unknown> {
+    return this.http.put(`${this.url}/items/${itemId}/status`, { status });
+  }
+
+  updateStatus(orderId: number, status: OrderStatus): Observable<unknown> {
+    return this.http.put(`${this.url}/${orderId}/status`, { status });
   }
 }

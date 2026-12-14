@@ -1,123 +1,105 @@
-import { Component, inject, signal, OnInit } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
-import { ProductService } from '../../../core/services/product.service';
-import { CartService } from '../../../core/services/cart.service';
-import { AuthService } from '../../../core/services/auth.service';
+import { Component, effect, inject, input, numberAttribute, signal } from '@angular/core';
+import { Meta, Title } from '@angular/platform-browser';
+import { RouterLink } from '@angular/router';
 import { Product } from '../../../core/models/product.model';
-import { ProductPlaceholderComponent } from '../../../shared/components/product-placeholder/product-placeholder.component';
+import { ProductService } from '../../../core/services/product.service';
+import { ShoppingService } from '../../../core/services/shopping.service';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
+import { FavoriteButtonComponent } from '../../../shared/components/favorite-button/favorite-button.component';
+import { QuantityStepperComponent } from '../../../shared/components/quantity-stepper/quantity-stepper.component';
+import { RatingStarsComponent } from '../../../shared/components/rating-stars/rating-stars.component';
+import { PricePipe } from '../../../shared/pipes/price.pipe';
+import { ProductGalleryComponent } from '../product-gallery/product-gallery.component';
+import { ProductReviewsComponent } from '../product-reviews/product-reviews.component';
 
 @Component({
   selector: 'app-product-detail',
-  standalone: true,
-  imports: [ProductPlaceholderComponent, EmptyStateComponent],
+  imports: [
+    RouterLink, PricePipe, EmptyStateComponent, FavoriteButtonComponent, QuantityStepperComponent,
+    RatingStarsComponent, ProductGalleryComponent, ProductReviewsComponent,
+  ],
   template: `
-    <div class="max-w-4xl mx-auto px-6 py-12">
-      @if (loading()) {
-        <div class="animate-pulse grid grid-cols-1 md:grid-cols-2 gap-12">
-          <div class="aspect-square bg-slate-100 rounded-xl"></div>
-          <div class="space-y-4 pt-4">
-            <div class="h-6 bg-slate-100 rounded w-3/4"></div>
-            <div class="h-8 bg-slate-100 rounded w-1/3"></div>
-          </div>
-        </div>
-      } @else if (product()) {
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-12">
-          <div>
-            <app-product-placeholder [name]="product()!.name" />
-          </div>
-          <div class="py-4 flex flex-col gap-6">
-            <div>
-              @if (product()!.categoryName) {
-                <p class="text-xs font-medium text-brand-700 mb-1.5">{{ product()!.categoryName }}</p>
-              }
-              <h1 class="text-2xl font-semibold text-slate-900">{{ product()!.name }}</h1>
-              @if (product()!.description) {
-                <p class="mt-3 text-sm text-slate-500 leading-relaxed">{{ product()!.description }}</p>
+    <div class="page max-w-5xl">
+      @if (product(); as p) {
+        <div class="grid md:grid-cols-2 gap-8 lg:gap-14">
+          <app-product-gallery [urls]="p.imageUrls" [name]="p.name" />
+
+          <div class="md:py-4">
+            <a routerLink="/urunler" [queryParams]="{ categoryId: p.categoryId }" class="link text-xs">{{ p.categoryName }}</a>
+            <h1 class="mt-2 text-2xl sm:text-3xl font-semibold text-slate-900 tracking-tight">{{ p.name }}</h1>
+            <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-500">
+              <a [routerLink]="['/magaza', p.sellerId]" class="hover:text-slate-900 transition-colors">{{ p.storeName }}</a>
+              @if (p.ratingCount > 0) {
+                <span class="flex items-center gap-1.5"><app-rating-stars [value]="p.ratingAverage" /> {{ p.ratingAverage.toFixed(1) }} ({{ p.ratingCount }} yorum)</span>
               }
             </div>
-            <div>
-              <p class="text-3xl font-semibold text-slate-900">{{ formatPrice(product()!.price) }}</p>
-              <p class="mt-1 text-xs text-slate-400">{{ product()!.stock > 0 ? product()!.stock + ' adet stokta' : 'Stok tükendi' }}</p>
-            </div>
-            @if (product()!.stock > 0) {
-              <div class="flex items-center gap-3">
-                <div class="flex items-center border border-slate-200 rounded-lg overflow-hidden">
-                  <button (click)="decrementQty()" class="px-3 py-2 text-slate-500 hover:bg-slate-50 transition-colors text-sm">-</button>
-                  <span class="px-4 py-2 text-sm font-medium text-slate-900 border-x border-slate-200">{{ qty }}</span>
-                  <button (click)="incrementQty()" class="px-3 py-2 text-slate-500 hover:bg-slate-50 transition-colors text-sm">+</button>
-                </div>
-                <button (click)="addToCart()" [disabled]="addingToCart()"
-                  class="flex-1 py-2.5 bg-brand-700 text-white text-sm font-medium rounded-lg hover:bg-brand-800 transition-colors disabled:opacity-50">
-                  {{ addingToCart() ? 'Ekleniyor...' : 'Sepete Ekle' }}
-                </button>
-              </div>
-              @if (toastMessage()) {
-                <p class="text-xs text-slate-700 bg-slate-100 px-3 py-2 rounded-lg">{{ toastMessage() }}</p>
+
+            <p class="mt-6 text-3xl font-semibold text-slate-900">{{ p.price | price }}</p>
+            <p class="mt-1 text-sm" [class]="p.stock > 0 ? 'text-slate-500' : 'text-red-600'">
+              {{ p.stock > 0 ? p.stock + ' adet stokta' : 'Tükendi' }}
+            </p>
+
+            <div class="mt-6 flex items-center gap-3">
+              @if (p.stock > 0) {
+                <app-quantity-stepper [value]="quantity()" [max]="p.stock" (valueChange)="quantity.set($event)" />
+                <button type="button" class="btn-primary flex-1" (click)="shopping.addToCart(p.id, quantity())">Sepete Ekle</button>
               }
+              <app-favorite-button [productId]="p.id" />
+            </div>
+
+            @if (p.description) {
+              <p class="mt-8 text-sm text-slate-600 leading-relaxed whitespace-pre-line">{{ p.description }}</p>
             }
+            <div class="mt-6 flex flex-wrap gap-2">
+              @for (tag of p.tags; track tag) {
+                <a routerLink="/urunler" [queryParams]="{ tag: tag }" class="chip">{{ tag }}</a>
+              }
+            </div>
           </div>
         </div>
-      } @else {
-        <app-empty-state icon="search"
-          title="Ürün bulunamadı"
-          subtitle="Aradığınız ürün kaldırılmış veya hiç var olmamış olabilir."
+
+        <app-product-reviews class="block mt-16" [productId]="p.id" (changed)="load(p.id)" />
+      } @else if (notFound()) {
+        <app-empty-state icon="search" title="Ürün bulunamadı" subtitle="Aradığınız ürün satıştan kaldırılmış olabilir."
           ctaLabel="Ürünlere Dön" ctaLink="/urunler" />
+      } @else {
+        <div class="grid md:grid-cols-2 gap-14">
+          <div class="skeleton aspect-square"></div>
+          <div class="skeleton h-64"></div>
+        </div>
       }
     </div>
   `,
 })
-export class ProductDetailComponent implements OnInit {
-  product = signal<Product | null>(null);
-  loading = signal(true);
-  addingToCart = signal(false);
-  toastMessage = signal('');
-  qty = 1;
+export class ProductDetailComponent {
+  id = input.required({ transform: numberAttribute });
 
-  private route = inject(ActivatedRoute);
-  private router = inject(Router);
+  shopping = inject(ShoppingService);
   private productService = inject(ProductService);
-  private cartService = inject(CartService);
-  private auth = inject(AuthService);
+  private title = inject(Title);
+  private meta = inject(Meta);
 
-  decrementQty(): void { if (this.qty > 1) this.qty--; }
-  incrementQty(): void { const p = this.product(); if (p && this.qty < p.stock) this.qty++; }
+  product = signal<Product | null>(null);
+  notFound = signal(false);
+  quantity = signal(1);
 
-  ngOnInit(): void {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
+  constructor() {
+    effect(() => {
+      this.quantity.set(1);
+      this.product.set(null);
+      this.notFound.set(false);
+      this.load(this.id());
+    });
+  }
+
+  load(id: number): void {
     this.productService.getById(id).subscribe({
-      next: (p) => { this.product.set(p); this.loading.set(false); },
-      error: () => this.loading.set(false),
-    });
-  }
-
-  addToCart(): void {
-    const p = this.product();
-    if (!p) return;
-    if (!this.auth.isLoggedIn()) {
-      this.router.navigate(['/giris']);
-      return;
-    }
-    if (this.auth.currentRole() !== 'Customer') {
-      this.toastMessage.set('Sepete eklemek için müşteri hesabıyla giriş yapmalısınız.');
-      setTimeout(() => this.toastMessage.set(''), 2500);
-      return;
-    }
-    this.addingToCart.set(true);
-    this.cartService.addItem(p.id, this.qty).subscribe({
-      next: () => {
-        this.toastMessage.set('Sepete eklendi');
-        this.addingToCart.set(false);
-        setTimeout(() => this.toastMessage.set(''), 2500);
+      next: product => {
+        this.product.set(product);
+        this.title.setTitle(`${product.name} | ErenStore`);
+        this.meta.updateTag({ name: 'description', content: product.description || product.name });
       },
-      error: (err) => {
-        this.toastMessage.set(err.error?.message ?? 'Hata');
-        this.addingToCart.set(false);
-      },
+      error: () => this.notFound.set(true),
     });
-  }
-
-  formatPrice(price: number): string {
-    return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(price);
   }
 }

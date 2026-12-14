@@ -1,23 +1,35 @@
+export enum OrderStatus {
+  New = 1,
+  Processing = 2,
+  Shipped = 3,
+  Delivered = 4,
+  Cancelled = 5,
+}
+
 export interface OrderItem {
   id: number;
   productId: number;
   productName: string;
+  imageUrl: string | null;
+  storeName: string;
   quantity: number;
   price: number;
+  status: OrderStatus;
 }
 
 export interface Order {
   id: number;
   customerId: number;
+  customerName: string;
   totalAmount: number;
-  status: number;
+  status: OrderStatus;
   createdDate: string;
   recipientName: string;
   phoneNumber: string;
   city: string;
   district: string;
   addressLine: string;
-  postalCode?: string;
+  postalCode: string | null;
   paymentStatus: number;
   orderItems: OrderItem[];
 }
@@ -45,6 +57,13 @@ export const ORDER_STATUS_LABELS: Record<number, string> = {
   4: 'Teslim Edildi',
   5: 'İptal Edildi',
 };
+
+// durum yalnızca ileri gider; teslim edilen ya da iptal edilen sipariş değişmez
+export function nextStatuses(current: OrderStatus): OrderStatus[] {
+  if (current === OrderStatus.Delivered || current === OrderStatus.Cancelled) return [];
+  return [OrderStatus.Processing, OrderStatus.Shipped, OrderStatus.Delivered, OrderStatus.Cancelled]
+    .filter(status => status > current);
+}
 
 export const ORDER_STATUS_CLASSES: Record<number, string> = {
   1: 'bg-slate-100 text-slate-700',

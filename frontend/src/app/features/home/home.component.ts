@@ -2,12 +2,13 @@ import { Component, inject, signal, OnInit, OnDestroy } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { CategoryService } from '../../core/services/category.service';
 import { Category } from '../../core/models/category.model';
-import { ProductListComponent } from '../products/product-list/product-list.component';
+import { Product } from '../../core/models/product.model';
+import { ProductService } from '../../core/services/product.service';
+import { ProductGridComponent } from '../../shared/components/product-grid/product-grid.component';
 
 @Component({
   selector: 'app-home',
-  standalone: true,
-  imports: [RouterLink, ProductListComponent],
+  imports: [RouterLink, ProductGridComponent],
   template: `
     <!-- Hero -->
     <section class="bg-brand-50/50 border-b border-slate-100 overflow-hidden">
@@ -26,10 +27,7 @@ import { ProductListComponent } from '../products/product-list/product-list.comp
               Onaylı satıcılardan binlerce ürünü keşfedin; sade, hızlı ve güvenli bir alışveriş deneyimi sizi bekliyor.
             </p>
             <div class="mt-9 animate-fade-rise" style="animation-delay: .3s">
-              <button (click)="scrollToProducts()"
-                class="px-7 py-3 bg-brand-700 text-white text-sm font-medium rounded-xl hover:bg-brand-800 transition-colors cursor-pointer">
-                Alışverişe Başla
-              </button>
+              <a routerLink="/urunler" class="btn-primary px-7 py-3">Alışverişe Başla</a>
             </div>
             <div class="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-slate-500 animate-fade-rise" style="animation-delay: .45s">
               @for (item of trustItems; track item) {
@@ -44,7 +42,7 @@ import { ProductListComponent } from '../products/product-list/product-list.comp
           </div>
 
           <div class="hidden lg:block relative animate-fade-rise" style="animation-delay: .2s">
-            <div class="relative h-[26rem] rounded-3xl overflow-hidden shadow-xl shadow-brand-900/10">
+            <div class="relative h-[26rem] rounded-3xl overflow-hidden">
               @if (prevHeroIndex() !== null) {
                 <img [src]="heroImages[prevHeroIndex()!]" alt="" aria-hidden="true"
                   class="absolute inset-0 w-full h-full object-cover animate-hero-out" />
@@ -53,7 +51,7 @@ import { ProductListComponent } from '../products/product-list/product-list.comp
                 class="absolute inset-0 w-full h-full object-cover"
                 [class.animate-hero-in]="prevHeroIndex() !== null" />
             </div>
-            <div class="absolute -bottom-5 -left-5 bg-white rounded-2xl shadow-lg border border-slate-100 px-5 py-4 flex items-center gap-3 min-w-[15rem] transition-opacity duration-300"
+            <div class="absolute -bottom-5 -left-5 bg-white rounded-2xl border border-slate-200 px-5 py-4 flex items-center gap-3 min-w-[15rem] transition-opacity duration-300"
               [class.opacity-0]="!benefitVisible()">
               <span class="w-10 h-10 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center flex-shrink-0">
                 <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -91,33 +89,38 @@ import { ProductListComponent } from '../products/product-list/product-list.comp
       <section class="max-w-6xl mx-auto px-4 sm:px-6 py-16">
         <div class="flex items-baseline justify-between mb-6">
           <h2 class="text-xl font-semibold text-slate-900">Kategoriler</h2>
-          <a routerLink="/urunler" class="text-xs text-brand-700 font-medium hover:underline">Tümünü Gör</a>
+          <a routerLink="/urunler" class="link text-xs">Tümünü Gör</a>
         </div>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
           @for (cat of categories(); track cat.id) {
             <a [routerLink]="['/urunler']" [queryParams]="{ categoryId: cat.id }"
-              class="group relative rounded-2xl overflow-hidden border border-slate-200">
-              <img [src]="imageFor(cat.name)" [alt]="cat.name" loading="lazy"
-                class="w-full h-36 sm:h-44 object-cover group-hover:scale-105 transition-transform duration-500" />
-              <div class="absolute inset-0 bg-gradient-to-t from-brand-950/75 via-brand-950/15 to-transparent"></div>
-              <div class="absolute bottom-3 left-4 right-4">
-                <p class="text-sm font-semibold text-white">{{ cat.name }}</p>
-                <p class="text-xs text-brand-100 mt-0.5 opacity-0 group-hover:opacity-100 transition-opacity">Keşfet →</p>
-              </div>
+              class="group border border-slate-200 rounded-2xl overflow-hidden hover:border-slate-300 transition-colors">
+              <img [src]="imageFor(cat.name)" alt="" loading="lazy" class="w-full h-36 sm:h-44 object-cover" />
+              <p class="px-4 py-3 text-sm font-medium text-slate-900 group-hover:text-brand-700 transition-colors">{{ cat.name }}</p>
             </a>
           }
         </div>
       </section>
     }
 
-    <!-- Tüm ürünler -->
-    <section id="tum-urunler" class="border-t border-slate-100">
-      <app-product-list />
-    </section>
+    @for (section of sections; track section.title) {
+      <section class="max-w-6xl mx-auto px-4 sm:px-6 pb-16">
+        <div class="flex items-baseline justify-between mb-6">
+          <h2 class="text-xl font-semibold text-slate-900">{{ section.title }}</h2>
+          <a routerLink="/urunler" [queryParams]="section.queryParams" class="link text-xs">Tümünü Gör</a>
+        </div>
+        <app-product-grid [products]="section.products()" />
+      </section>
+    }
   `,
 })
 export class HomeComponent implements OnInit, OnDestroy {
   categories = signal<Category[]>([]);
+
+  readonly sections = [
+    { title: 'Yeni Gelenler', queryParams: {}, products: signal<Product[] | null>(null) },
+    { title: 'En Beğenilenler', queryParams: { sortBy: 'rating' as const }, products: signal<Product[] | null>(null) },
+  ];
 
   readonly trustItems = ['Onaylı satıcılar', 'Güvenli ödeme', 'Kolay iade'];
 
@@ -150,11 +153,20 @@ export class HomeComponent implements OnInit, OnDestroy {
   private heroCleanup?: ReturnType<typeof setTimeout>;
 
   private categoryService = inject(CategoryService);
+  private productService = inject(ProductService);
 
   ngOnInit(): void {
     this.categoryService.getAll().subscribe({
       next: (data) => this.categories.set(data),
+      error: () => undefined,
     });
+
+    for (const section of this.sections) {
+      this.productService.getAll({ ...section.queryParams, pageSize: 4 }).subscribe({
+        next: result => section.products.set(result.items),
+        error: () => section.products.set([]),
+      });
+    }
 
     // Kayma anında pop-in olmasın diye görselleri önceden yükle
     this.heroImages.forEach(src => { new Image().src = src; });
@@ -175,10 +187,6 @@ export class HomeComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     clearInterval(this.heroTimer);
     clearTimeout(this.heroCleanup);
-  }
-
-  scrollToProducts(): void {
-    document.getElementById('tum-urunler')?.scrollIntoView({ behavior: 'smooth' });
   }
 
   imageFor(name: string): string {

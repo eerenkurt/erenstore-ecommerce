@@ -1,40 +1,41 @@
-import { Injectable } from '@angular/core';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from '../config/api.config';
-import { Product, CreateProductRequest, UpdateProductRequest, PagedResult, ProductFilter } from '../models/product.model';
+import { MessageResponse, PagedResult } from '../models/common.model';
+import { Product, ProductFilter, SaveProductRequest } from '../models/product.model';
+import { toParams } from '../utils/to-params';
 
 @Injectable({ providedIn: 'root' })
 export class ProductService {
-  constructor(private http: HttpClient) {}
+  private http = inject(HttpClient);
+  private url = `${API_BASE_URL}/products`;
 
   getAll(filter: ProductFilter = {}): Observable<PagedResult<Product>> {
-    let params = new HttpParams();
-    Object.entries(filter).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
-        params = params.set(key, value);
-      }
-    });
-    return this.http.get<PagedResult<Product>>(`${API_BASE_URL}/products`, { params });
+    return this.http.get<PagedResult<Product>>(this.url, { params: toParams(filter) });
   }
 
   getById(id: number): Observable<Product> {
-    return this.http.get<Product>(`${API_BASE_URL}/products/${id}`);
+    return this.http.get<Product>(`${this.url}/${id}`);
   }
 
-  getMyProducts(): Observable<Product[]> {
-    return this.http.get<Product[]>(`${API_BASE_URL}/products/my-products`);
+  getTags(): Observable<string[]> {
+    return this.http.get<string[]>(`${this.url}/tags`);
   }
 
-  create(req: CreateProductRequest): Observable<{ message: string; data: Product }> {
-    return this.http.post<{ message: string; data: Product }>(`${API_BASE_URL}/products`, req);
+  getMine(): Observable<Product[]> {
+    return this.http.get<Product[]>(`${this.url}/my-products`);
   }
 
-  update(req: UpdateProductRequest): Observable<any> {
-    return this.http.put(`${API_BASE_URL}/products`, req);
+  create(request: SaveProductRequest): Observable<Product> {
+    return this.http.post<Product>(this.url, request);
   }
 
-  delete(id: number): Observable<any> {
-    return this.http.delete(`${API_BASE_URL}/products/${id}`);
+  update(id: number, request: SaveProductRequest): Observable<unknown> {
+    return this.http.put(this.url, { id, ...request });
+  }
+
+  delete(id: number): Observable<MessageResponse> {
+    return this.http.delete<MessageResponse>(`${this.url}/${id}`);
   }
 }

@@ -1,45 +1,40 @@
 export interface Product {
   id: number;
   name: string;
+  description: string;
   price: number;
   stock: number;
+  ratingAverage: number;
+  ratingCount: number;
   sellerId: number;
+  storeName: string;
   categoryId: number;
   categoryName: string;
-  description?: string;
+  imageUrls: string[];
+  tags: string[];
 }
 
-export interface CreateProductRequest {
+export interface SaveProductRequest {
   name: string;
+  description: string;
   price: number;
   stock: number;
   categoryId: number;
-  description?: string;
+  imageUrls: string[];
+  tags: string[];
 }
 
-export interface UpdateProductRequest {
-  id: number;
-  name: string;
-  price: number;
-  stock: number;
-  categoryId: number;
-  description?: string;
-}
-
-export interface PagedResult<T> {
-  items: T[];
-  totalCount: number;
-  pageNumber: number;
-  pageSize: number;
-  totalPages: number;
-}
+export type ProductSort = 'priceAsc' | 'priceDesc' | 'nameAsc' | 'rating';
 
 export interface ProductFilter {
   searchTerm?: string;
   categoryId?: number;
+  sellerId?: number;
+  tag?: string;
   minPrice?: number;
   maxPrice?: number;
-  sortBy?: 'priceAsc' | 'priceDesc';
+  inStock?: boolean;
+  sortBy?: ProductSort;
   pageNumber?: number;
   pageSize?: number;
 }

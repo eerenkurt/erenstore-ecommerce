@@ -1,15 +1,22 @@
-import { Component, Input } from '@angular/core';
+import { Component, computed, input, linkedSignal } from '@angular/core';
 
+// görsel yoksa ya da yüklenemezse ürün adının ilk harfini gösterir
 @Component({
-  selector: 'app-product-placeholder',
-  standalone: true,
+  selector: 'app-product-image',
+  host: { class: 'block aspect-square overflow-hidden bg-slate-100' },
   template: `
-    <div class="w-full aspect-square bg-slate-50 flex items-center justify-center border border-slate-100 rounded-lg">
-      <span class="text-4xl font-light text-slate-300 uppercase select-none">{{ initial }}</span>
-    </div>
+    @if (url() && !failed()) {
+      <img [src]="url()" [alt]="name()" loading="lazy" (error)="failed.set(true)" class="w-full h-full object-cover" />
+    } @else {
+      <span class="w-full h-full flex items-center justify-center text-3xl font-light text-slate-300 uppercase select-none" aria-hidden="true">{{ initial() }}</span>
+    }
   `,
 })
-export class ProductPlaceholderComponent {
-  @Input() name = '';
-  get initial(): string { return this.name.charAt(0) || '?'; }
+export class ProductImageComponent {
+  url = input<string | null | undefined>(null);
+  name = input.required<string>();
+
+  initial = computed(() => this.name().charAt(0));
+  // adres değişirse hata durumu sıfırlanır
+  failed = linkedSignal({ source: this.url, computation: () => false });
 }

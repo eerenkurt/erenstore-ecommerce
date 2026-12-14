@@ -3,10 +3,9 @@ import { RouterLink } from '@angular/router';
 
 @Component({
   selector: 'app-footer',
-  standalone: true,
   imports: [RouterLink],
   template: `
-    <footer class="border-t border-slate-100 bg-white">
+    <footer class="border-t border-slate-200 bg-white">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10">
         <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-8">
           <div>
@@ -22,6 +21,7 @@ import { RouterLink } from '@angular/router';
               <p class="text-xs font-medium text-slate-900 mb-3">Alışveriş</p>
               <ul class="space-y-2 text-xs text-slate-500">
                 <li><a routerLink="/urunler" class="hover:text-brand-700 transition-colors">Ürünler</a></li>
+                <li><a routerLink="/favorilerim" class="hover:text-brand-700 transition-colors">Favorilerim</a></li>
                 <li><a routerLink="/sepetim" class="hover:text-brand-700 transition-colors">Sepetim</a></li>
                 <li><a routerLink="/siparislerim" class="hover:text-brand-700 transition-colors">Siparişlerim</a></li>
               </ul>
@@ -30,15 +30,16 @@ import { RouterLink } from '@angular/router';
               <p class="text-xs font-medium text-slate-900 mb-3">ErenStore</p>
               <ul class="space-y-2 text-xs text-slate-500">
                 <li><a routerLink="/satici-ol" class="hover:text-brand-700 transition-colors">Satıcı Ol</a></li>
-                <li><a routerLink="/kayit" class="hover:text-brand-700 transition-colors">Hesap Oluştur</a></li>
-                <li><a routerLink="/giris" class="hover:text-brand-700 transition-colors">Giriş Yap</a></li>
+                <li><a routerLink="/hakkimizda" class="hover:text-brand-700 transition-colors">Hakkımızda</a></li>
+                <li><a routerLink="/kullanim-kosullari" class="hover:text-brand-700 transition-colors">Kullanım Koşulları</a></li>
+                <li><a routerLink="/gizlilik" class="hover:text-brand-700 transition-colors">Gizlilik</a></li>
               </ul>
             </div>
           </div>
         </div>
-        <div class="mt-10 pt-6 border-t border-slate-50 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="mt-10 pt-6 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
           <p class="text-xs text-slate-400">© {{ year }} ErenStore. Tüm hakları saklıdır.</p>
-          <p class="text-xs text-slate-300">Kişisel öğrenme projesidir.</p>
+          <p class="text-xs text-slate-400">Kişisel öğrenme projesidir.</p>
         </div>
       </div>
     </footer>
