@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddScoped<IAddressService, AddressManager>();
         services.AddScoped<IUserService, UserManager>();
         services.AddScoped<ISellerService, SellerManager>();
+        services.AddScoped<IFavoriteService, FavoriteManager>();
         return services;
     }
 }
