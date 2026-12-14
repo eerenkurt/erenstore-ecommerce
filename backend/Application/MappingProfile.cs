@@ -25,6 +25,7 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.IsDeleted, opt => opt.Ignore())
             .ForMember(dest => dest.IsActive, opt => opt.Ignore());
 
+        CreateMap<User, UserProfileDto>();
         CreateMap<User, SellerApplicationDto>();
         CreateMap<Order, OrderDto>();
         CreateMap<OrderItem, OrderItemDto>()

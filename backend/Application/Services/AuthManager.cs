@@ -1,86 +1,211 @@
+using Application.Common;
 using Application.DTOs;
+using Application.Exceptions;
 using Application.Interfaces;
-using AutoMapper;
 using Entities.Enums;
 using Entities.Models;
+using Microsoft.Extensions.Configuration;
 
 namespace Application.Services;
 
-public class AuthManager : IAuthService
+public class AuthManager(
+    IRepository<User> userRepository,
+    IRepository<LoginHistory> loginHistoryRepository,
+    ITokenService tokenService,
+    IEmailService emailService,
+    IConfiguration configuration) : IAuthService
 {
-    private readonly IRepository<User> _userRepository;
-    private readonly IMapper _mapper;
+    private static readonly TimeSpan VerificationLifetime = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan PasswordResetLifetime = TimeSpan.FromHours(1);
 
-    public AuthManager(IRepository<User> userRepository,  IMapper mapper)
+    public async Task RegisterAsync(RegisterDto dto)
     {
-        _userRepository = userRepository;
-        _mapper = mapper;
-    }
+        var email = NormalizeEmail(dto.Email);
 
-    public async Task<bool> RegisterAsync(RegisterDto dto)
-    {
-        var existingUsers = await _userRepository.GetAllAsync(u => u.Email == dto.Email);
-        if (existingUsers.Any()) return false;
+        if (await userRepository.AnyAsync(u => u.Email == email))
+            throw new BusinessRuleException("Bu e-posta adresi zaten kayıtlı.");
 
-        var newUser = new User
+        var user = new User
         {
-            FirstName = dto.FirstName,
-            LastName = dto.LastName,
-            Email = dto.Email,
-            Password = BCrypt.Net.BCrypt.HashPassword(dto.Password), 
-            UserType = (Entities.Enums.UserTypes)dto.UserType,
-            StoreName = dto.UserType == 2 ? dto.StoreName : null, 
-            SellerStatus = dto.UserType == 2 ? Entities.Enums.SellerStatus.Pending : null 
+            FirstName = dto.FirstName.Trim(),
+            LastName = dto.LastName.Trim(),
+            Email = email,
+            PhoneNumber = dto.PhoneNumber,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password),
+            UserType = UserTypes.Customer
         };
 
-        await _userRepository.AddAsync(newUser);
-        await _userRepository.SaveChangesAsync();
-        return true;
+        await userRepository.AddAsync(user);
+        await SendVerificationCodeAsync(user);
     }
 
-    // sadece kullanıcıyı kontrol eden metot:
-    public async Task<User?> LoginAsync(LoginDto dto)
+    public async Task<TokenDto> LoginAsync(LoginDto dto, string ipAddress, string? userAgent)
     {
-        var users = await _userRepository.GetAllAsync(u => u.Email == dto.Email);
-        var user = users.FirstOrDefault();
+        var user = await FindByEmailAsync(dto.Email);
 
-        if (user == null || !BCrypt.Net.BCrypt.Verify(dto.Password, user.Password))
+        if (user == null)
+            throw new UnauthorizedAccessException("E-posta veya şifre hatalı.");
+
+        // hesabın durumu ancak şifre doğruysa söylenir, yoksa başkası hesabı yoklayabilir
+        if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
         {
-            return null;
+            await RecordLoginAsync(user, ipAddress, userAgent, "Hatalı şifre");
+            throw new UnauthorizedAccessException("E-posta veya şifre hatalı.");
         }
 
-        return user; 
-    }
-    public async Task<bool> UpdateSellerStatusAsync(int userId, bool isApproved)
-    {
-        // durumu güncellenecek satıcıyı veritabanında bul
-        var seller = await _userRepository.GetByIdAsync(userId);
-        if (seller == null || seller.UserType != Entities.Enums.UserTypes.Seller)
+        if (!user.IsActive)
         {
-            return false; 
+            await RecordLoginAsync(user, ipAddress, userAgent, "Hesap askıda");
+            throw new ForbiddenException("Hesabınız askıya alınmış. Lütfen bizimle iletişime geçin.");
         }
 
-        // adminin kararına göre enum durumunu set et
-        // approved = 2, rejected = 3.
-        seller.SellerStatus = isApproved ? Entities.Enums.SellerStatus.Approved : Entities.Enums.SellerStatus.Rejected;
-        seller.UpdatedDate = DateTime.UtcNow; 
+        if (!user.IsEmailConfirmed)
+        {
+            await RecordLoginAsync(user, ipAddress, userAgent, "E-posta doğrulanmamış");
+            throw new EmailNotConfirmedException("Giriş yapmadan önce e-posta adresinizi doğrulayın.");
+        }
 
-        // veritabanına kaydet
-        await _userRepository.UpdateAsync(seller);
-        await _userRepository.SaveChangesAsync(); 
-    
-        return true;
+        await RecordLoginAsync(user, ipAddress, userAgent);
+        return await StartSessionAsync(user);
     }
-    public async Task<IEnumerable<SellerApplicationDto>> GetPendingSellersAsync()
+
+    public async Task<TokenDto> RefreshAsync(string refreshToken)
     {
-        // veritabanından koşula uyanları çek tipi 'Seller' olan ve durumu 'Pending' olanlar
-        var pendingSellers = await _userRepository.GetAllAsync(u => 
-            u.UserType == UserTypes.Seller && 
-            u.SellerStatus == SellerStatus.Pending);
+        var hash = SecureToken.Hash(refreshToken);
+        var user = await userRepository.FirstOrDefaultAsync(u => u.RefreshTokenHash == hash);
 
-        // çektiğin User entity listesini, frontende göndereceğimiz DTO listesine dönüştür
-        return _mapper.Map<IEnumerable<SellerApplicationDto>>(pendingSellers);
+        if (user == null || !user.IsActive || user.RefreshTokenExpiry < DateTime.UtcNow)
+            throw new UnauthorizedAccessException("Oturumunuzun süresi doldu. Lütfen tekrar giriş yapın.");
+
+        return await StartSessionAsync(user);
     }
-    
-    
+
+    public async Task LogoutAsync(int userId)
+    {
+        var user = await userRepository.GetByIdAsync(userId);
+        if (user == null) return;
+
+        user.RefreshTokenHash = null;
+        user.RefreshTokenExpiry = null;
+
+        await userRepository.UpdateAsync(user);
+        await userRepository.SaveChangesAsync();
+    }
+
+    public async Task<TokenDto> VerifyEmailAsync(VerifyEmailDto dto)
+    {
+        var user = await FindByEmailAsync(dto.Email);
+
+        if (user == null
+            || user.EmailVerificationExpiry < DateTime.UtcNow
+            || !SecureToken.Matches(dto.Code, user.EmailVerificationCodeHash))
+            throw new BusinessRuleException("Doğrulama kodu hatalı veya süresi dolmuş.");
+
+        if (!user.IsActive)
+            throw new ForbiddenException("Hesabınız askıya alınmış. Lütfen bizimle iletişime geçin.");
+
+        user.IsEmailConfirmed = true;
+        user.EmailVerificationCodeHash = null;
+        user.EmailVerificationExpiry = null;
+
+        return await StartSessionAsync(user);
+    }
+
+    public async Task ResendVerificationAsync(string email)
+    {
+        var user = await FindByEmailAsync(email);
+
+        // adresin kayıtlı olup olmadığını belli etmemek için sessizce çıkıyoruz
+        if (user == null || user.IsEmailConfirmed) return;
+
+        await SendVerificationCodeAsync(user);
+    }
+
+    public async Task ForgotPasswordAsync(string email)
+    {
+        var user = await FindByEmailAsync(email);
+        if (user == null) return;
+
+        var token = SecureToken.Create();
+        user.PasswordResetTokenHash = SecureToken.Hash(token);
+        user.PasswordResetExpiry = DateTime.UtcNow.Add(PasswordResetLifetime);
+
+        await userRepository.UpdateAsync(user);
+        await userRepository.SaveChangesAsync();
+
+        var link = $"{configuration["AppSettings:ClientUrl"]}/sifre-yenile?email={Uri.EscapeDataString(user.Email)}&token={token}";
+        await emailService.SendAsync(user.Email, "ErenStore şifre yenileme", EmailTemplates.PasswordReset(user.FirstName, link));
+    }
+
+    public async Task ResetPasswordAsync(ResetPasswordDto dto)
+    {
+        var user = await FindByEmailAsync(dto.Email);
+
+        if (user == null
+            || user.PasswordResetExpiry < DateTime.UtcNow
+            || !SecureToken.Matches(dto.Token, user.PasswordResetTokenHash))
+            throw new BusinessRuleException("Şifre yenileme bağlantısı geçersiz veya süresi dolmuş.");
+
+        user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+        user.PasswordResetTokenHash = null;
+        user.PasswordResetExpiry = null;
+
+        // bağlantı bu adrese gittiği için e-posta da doğrulanmış sayılır
+        user.IsEmailConfirmed = true;
+
+        // şifre değişince açık oturumlar yenilenemez
+        user.RefreshTokenHash = null;
+        user.RefreshTokenExpiry = null;
+
+        await userRepository.UpdateAsync(user);
+        await userRepository.SaveChangesAsync();
+    }
+
+    private async Task<User?> FindByEmailAsync(string email)
+    {
+        var normalized = NormalizeEmail(email);
+        return await userRepository.FirstOrDefaultAsync(u => u.Email == normalized);
+    }
+
+    private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
+    // her yenilemede refresh token da değişir, eskisi geçersiz kalır
+    private async Task<TokenDto> StartSessionAsync(User user)
+    {
+        var (accessToken, expiresAt) = tokenService.CreateAccessToken(user);
+        var refreshToken = SecureToken.Create();
+
+        user.RefreshTokenHash = SecureToken.Hash(refreshToken);
+        user.RefreshTokenExpiry = DateTime.UtcNow.AddDays(tokenService.RefreshTokenDays);
+
+        await userRepository.UpdateAsync(user);
+        await userRepository.SaveChangesAsync();
+
+        return new TokenDto(accessToken, expiresAt, refreshToken);
+    }
+
+    private async Task SendVerificationCodeAsync(User user)
+    {
+        var code = SecureToken.CreateCode();
+        user.EmailVerificationCodeHash = SecureToken.Hash(code);
+        user.EmailVerificationExpiry = DateTime.UtcNow.Add(VerificationLifetime);
+
+        await userRepository.UpdateAsync(user);
+        await userRepository.SaveChangesAsync();
+
+        await emailService.SendAsync(user.Email, "ErenStore doğrulama kodu", EmailTemplates.Verification(user.FirstName, code));
+    }
+
+    private async Task RecordLoginAsync(User user, string ipAddress, string? userAgent, string? failureReason = null)
+    {
+        await loginHistoryRepository.AddAsync(new LoginHistory
+        {
+            UserId = user.Id,
+            IpAddress = ipAddress,
+            UserAgent = userAgent,
+            IsSuccessful = failureReason == null,
+            FailureReason = failureReason
+        });
+        await loginHistoryRepository.SaveChangesAsync();
+    }
 }

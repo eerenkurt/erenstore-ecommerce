@@ -5,15 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Repositories;
 
-public class ProductRepository : GenericRepository<Product>, IProductRepository
+public class ProductRepository(AppDbContext context) : GenericRepository<Product>(context), IProductRepository
 {
-    public ProductRepository(AppDbContext context) : base(context)
-    {
-    }
-
     public async Task<IEnumerable<Product>> GetBySellerIdAsync(int sellerId)
     {
-        return await _context.Products
+        return await Context.Products
             .Include(p => p.Category)
             .Where(p => p.SellerId == sellerId && !p.IsDeleted)
             .ToListAsync();
@@ -22,7 +18,7 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
         string? searchTerm, int? categoryId, decimal? minPrice, decimal? maxPrice,
         string? sortBy, int pageNumber, int pageSize)
     {
-        var query = _context.Products
+        var query = Context.Products
             .Include(p => p.Category)
             .Where(p => !p.IsDeleted);
 

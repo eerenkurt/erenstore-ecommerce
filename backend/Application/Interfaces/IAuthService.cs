@@ -1,12 +1,17 @@
 using Application.DTOs;
-using Entities.Models;
 
 namespace Application.Interfaces;
 
 public interface IAuthService
 {
-    Task<bool> RegisterAsync(RegisterDto dto);
-    Task<User?> LoginAsync(LoginDto dto);
-    Task<bool> UpdateSellerStatusAsync(int userId, bool isApproved);
-    Task<IEnumerable<SellerApplicationDto>> GetPendingSellersAsync();
+    Task RegisterAsync(RegisterDto dto);
+    Task<TokenDto> LoginAsync(LoginDto dto, string ipAddress, string? userAgent);
+    Task<TokenDto> RefreshAsync(string refreshToken);
+    Task LogoutAsync(int userId);
+
+    Task<TokenDto> VerifyEmailAsync(VerifyEmailDto dto);
+    Task ResendVerificationAsync(string email);
+
+    Task ForgotPasswordAsync(string email);
+    Task ResetPasswordAsync(ResetPasswordDto dto);
 }

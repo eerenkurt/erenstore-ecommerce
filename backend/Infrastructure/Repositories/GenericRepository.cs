@@ -1,79 +1,105 @@
 using System.Linq.Expressions;
+using Application.Exceptions;
 using Application.Interfaces;
-using Microsoft.EntityFrameworkCore;
 using Entities.Models;
 using Infrastructure.Context;
+using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Repositories;
 
-public class GenericRepository<T> : IRepository<T> where T : BaseModel
+public class GenericRepository<T>(AppDbContext context) : IRepository<T> where T : BaseModel
 {
-    protected readonly AppDbContext _context;
-    private readonly DbSet<T> _dbSet;
-
-    public GenericRepository(AppDbContext context)
-    {
-        _context = context;
-        _dbSet = context.Set<T>();
-    }
+    protected AppDbContext Context { get; } = context;
 
     public async Task<T?> GetByIdAsync(int id, params string[] includes)
     {
-        IQueryable<T> query = _dbSet.Where(x => !x.IsDeleted);
+        return await Query(includes).FirstOrDefaultAsync(x => x.Id == id);
+    }
 
-        // eğer include edilecek tablolar gönderilmişse bunları sorguya ekle
-        if (includes != null)
-        {
-            foreach (var include in includes)
-            {
-                query = query.Include(include);
-            }
-        }
-
-        return await query.FirstOrDefaultAsync(x => x.Id == id);
+    public async Task<T?> FirstOrDefaultAsync(Expression<Func<T, bool>> predicate, params string[] includes)
+    {
+        return await Query(includes).FirstOrDefaultAsync(predicate);
     }
 
     public async Task<IEnumerable<T>> GetAllAsync(Expression<Func<T, bool>>? predicate = null, params string[] includes)
     {
-        IQueryable<T> query = _dbSet.Where(x => !x.IsDeleted);
-        
+        var query = Query(includes);
+
         if (predicate != null)
             query = query.Where(predicate);
 
-        if (includes != null)
-        {
-            foreach (var include in includes)
-            {
-                query = query.Include(include); 
-            }
-        }
-
         return await query.ToListAsync();
+    }
+
+    public async Task<(IEnumerable<T> Items, int TotalCount)> GetPagedAsync(
+        Expression<Func<T, bool>>? predicate, int pageNumber, int pageSize, params string[] includes)
+    {
+        var query = Query(includes);
+
+        if (predicate != null)
+            query = query.Where(predicate);
+
+        var totalCount = await query.CountAsync();
+
+        var items = await query
+            .AsNoTracking()
+            .OrderByDescending(x => x.Id)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+
+        return (items, totalCount);
+    }
+
+    public async Task<bool> AnyAsync(Expression<Func<T, bool>> predicate)
+    {
+        return await Query().AnyAsync(predicate);
     }
 
     public async Task AddAsync(T entity)
     {
         entity.CreatedDate = DateTime.UtcNow;
-        await _dbSet.AddAsync(entity);
+        await Context.Set<T>().AddAsync(entity);
     }
 
     public Task UpdateAsync(T entity)
     {
         entity.UpdatedDate = DateTime.UtcNow;
-        _dbSet.Update(entity);
+
+        // takip edilen nesnede EF değişen alanları zaten biliyor;
+        // Update() çağırmak ilişkili tüm tabloları da gereksiz yere güncellerdi
+        if (Context.Entry(entity).State == EntityState.Detached)
+            Context.Set<T>().Update(entity);
+
         return Task.CompletedTask;
     }
 
+    // soft-delete: satır silinmez, IsDeleted işaretlenir
     public Task DeleteAsync(T entity)
     {
         entity.IsDeleted = true;
-        entity.UpdatedDate = DateTime.UtcNow;
-        _dbSet.Update(entity);
-        return Task.CompletedTask;
+        return UpdateAsync(entity);
     }
 
     public async Task<int> SaveChangesAsync()
     {
-        return await _context.SaveChangesAsync();
+        try
+        {
+            return await Context.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new ConflictException("Kayıt az önce değişti. Lütfen sayfayı yenileyip tekrar deneyin.");
+        }
+    }
+
+    private IQueryable<T> Query(params string[] includes)
+    {
+        var query = Context.Set<T>().Where(x => !x.IsDeleted);
+
+        foreach (var include in includes)
+            query = query.Include(include);
+
+        return query;
     }
 }

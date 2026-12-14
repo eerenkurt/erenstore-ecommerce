@@ -2,11 +2,13 @@ using System.Text;
 using Application.Interfaces;
 using Infrastructure.Context;
 using Infrastructure.Repositories;
+using Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using WebAPI.Services;
 
 namespace WebAPI.Extensions;
 
@@ -21,6 +23,8 @@ public static class ServiceRegistration
 
         services.AddScoped(typeof(IRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IEmailService, SmtpEmailService>();
+        services.AddScoped<ITokenService, JwtTokenService>();
         return services;
     }
 

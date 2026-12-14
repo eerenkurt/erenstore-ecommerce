@@ -10,23 +10,23 @@ namespace WebAPI.Controllers;
 [Authorize(Roles = "Admin")]
 public class AdminController : ControllerBase
 {
-    private readonly IAuthService _authService;
+    private readonly ISellerService _sellerService;
 
-    public AdminController(IAuthService authService)
+    public AdminController(ISellerService sellerService)
     {
-        _authService = authService;
+        _sellerService = sellerService;
     }
     [HttpGet("pending-sellers")]
     public async Task<IActionResult> GetPendingSellers()
     {
-        var result = await _authService.GetPendingSellersAsync();
+        var result = await _sellerService.GetPendingSellersAsync();
         return Ok(result); // 200 HTTP statü kodu ile listeyi dönüyoruz.
     }
 
     [HttpPut("approve-seller")] 
     public async Task<IActionResult> ApproveSeller([FromBody] UpdateSellerStatusDto dto)
     {
-        var result = await _authService.UpdateSellerStatusAsync(dto.UserId, dto.IsApproved);
+        var result = await _sellerService.UpdateSellerStatusAsync(dto.UserId, dto.IsApproved);
         
         if (!result)
         {
