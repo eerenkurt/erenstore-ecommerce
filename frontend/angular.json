@@ -6,7 +6,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "Frontend-Angular": {
+    "erenstore": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:class": {
@@ -81,10 +81,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "Frontend-Angular:build:production"
+              "buildTarget": "erenstore:build:production"
             },
             "development": {
-              "buildTarget": "Frontend-Angular:build:development"
+              "buildTarget": "erenstore:build:development"
             }
           },
           "defaultConfiguration": "development"

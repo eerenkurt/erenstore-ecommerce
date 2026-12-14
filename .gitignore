@@ -1,14 +1,22 @@
-## .NET Artifacts (Derleme Dosyaları)
+# .NET
 bin/
 obj/
-
-## JetBrains Rider & Visual Studio Settings
-.idea/
-*.sln.DotSettings.user
-*.suo
 *.user
+*.suo
+*.sln.DotSettings.user
 
-## macOS Specific (Mac kullandığın için DS_Store kesinlikle kalmalı)
+# Node / Angular
+node_modules/
+dist/
+.angular/
+
+# Ortam değişkenleri (gizli bilgiler)
+.env
+
+# IDE
+.idea/
+.vs/
+
+# macOS
 .DS_Store
-.DS_Store?
 ._*
