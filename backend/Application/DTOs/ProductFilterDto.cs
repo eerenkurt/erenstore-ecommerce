@@ -13,7 +13,7 @@ public class ProductFilterDto
     public decimal? MaxPrice { get; set; }
     public bool InStock { get; set; }
 
-    // "priceAsc", "priceDesc", "nameAsc" ya da boş (varsayılan: en yeni)
+    // "priceAsc", "priceDesc", "nameAsc", "rating" ya da boş (varsayılan: en yeni)
     public string? SortBy { get; set; }
 
     [Range(1, 10_000, ErrorMessage = "Geçersiz sayfa numarası.")]

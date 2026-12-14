@@ -10,6 +10,10 @@ public class Product : BaseModel
     public int Stock { get; set; }
     public bool IsActive { get; set; } = true;
 
+    // yorumlardan hesaplanır; ürün listesinde her seferinde yorumları saymamak için burada tutulur
+    public double RatingAverage { get; set; }
+    public int RatingCount { get; set; }
+
     public int SellerId { get; set; }
     public Seller Seller { get; set; } = null!;
 

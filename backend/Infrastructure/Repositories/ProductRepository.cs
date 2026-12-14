@@ -53,6 +53,7 @@ public class ProductRepository(AppDbContext context) : GenericRepository<Product
         {
             "priceAsc" => query.OrderBy(p => p.Price).ThenByDescending(p => p.Id),
             "priceDesc" => query.OrderByDescending(p => p.Price).ThenByDescending(p => p.Id),
+            "rating" => query.OrderByDescending(p => p.RatingAverage).ThenByDescending(p => p.RatingCount).ThenByDescending(p => p.Id),
             "nameAsc" => query.OrderBy(p => p.Name).ThenByDescending(p => p.Id),
             _ => query.OrderByDescending(p => p.Id)
         };

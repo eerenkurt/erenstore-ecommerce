@@ -28,6 +28,10 @@ public class MappingProfile : Profile
             .ForMember(dest => dest.ImageUrls, opt => opt.MapFrom(src => src.Images.OrderBy(i => i.DisplayOrder).Select(i => i.Url)))
             .ForMember(dest => dest.Tags, opt => opt.MapFrom(src => src.Tags.Select(t => t.Name)));
 
+        CreateMap<Comment, CommentDto>()
+            .ForMember(dest => dest.UserName, opt => opt.MapFrom(src => src.User.FirstName + " " + src.User.LastName.Substring(0, 1) + "."))
+            .ForMember(dest => dest.ProductName, opt => opt.MapFrom(src => src.Product.Name));
+
         CreateMap<CartItem, CartItemDto>()
             .ForMember(dest => dest.ProductName, opt => opt.MapFrom(src => src.Product.Name))
             .ForMember(dest => dest.ImageUrl, opt => opt.MapFrom(src => src.Product.Images.OrderBy(i => i.DisplayOrder).Select(i => i.Url).FirstOrDefault()))

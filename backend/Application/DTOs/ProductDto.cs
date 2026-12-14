@@ -8,6 +8,9 @@ public class ProductDto
     public decimal Price { get; set; }
     public int Stock { get; set; }
 
+    public double RatingAverage { get; set; }
+    public int RatingCount { get; set; }
+
     public int SellerId { get; set; }
     public string StoreName { get; set; } = string.Empty;
 
