@@ -2,6 +2,7 @@ using System.Text;
 using Application.Interfaces;
 using Infrastructure.Context;
 using Infrastructure.Repositories;
+using Infrastructure.Seed;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +24,7 @@ public static class ServiceRegistration
 
         services.AddScoped(typeof(IRepository<>), typeof(GenericRepository<>));
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<DbSeeder>();
         services.AddScoped<IEmailService, SmtpEmailService>();
         services.AddScoped<ITokenService, JwtTokenService>();
         return services;
