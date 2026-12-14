@@ -4,26 +4,24 @@ using Microsoft.Extensions.Configuration;
 
 namespace Infrastructure.Context;
 
+// sadece "dotnet ef" komutları kullanır; uygulama çalışırken devreye girmez
 public class DbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
     public AppDbContext CreateDbContext(string[] args)
     {
-        // WebAPI katmanını hedef gösteriyoruz
-        string basePath = Path.Combine(Directory.GetCurrentDirectory(), "../WebAPI");
+        var basePath = Path.Combine(Directory.GetCurrentDirectory(), "../WebAPI");
 
-        // appsettingsi WebAPI altından okuyoruz
         var configuration = new ConfigurationBuilder()
             .SetBasePath(basePath)
-            .AddJsonFile("appsettings.json", optional: false, reloadOnChange: true)
+            .AddJsonFile("appsettings.json")
+            .AddJsonFile("appsettings.Development.json", optional: true)
+            .AddEnvironmentVariables()
             .Build();
 
-        var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
-        
-        var connectionString = configuration.GetConnectionString("ErenStorePostgres");
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(configuration.GetConnectionString("ErenStorePostgres"))
+            .Options;
 
-        // PostgreSQL sürücüsünü bağlıyoruz
-        optionsBuilder.UseNpgsql(connectionString);
-
-        return new AppDbContext(optionsBuilder.Options);
+        return new AppDbContext(options);
     }
 }
